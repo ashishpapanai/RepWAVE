@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Repwave · Exercise directory</title>
+<style>
+*{box-sizing:border-box}body{max-width:1180px;margin:auto;background:#f5f4f0;color:#282236;font:15px/1.5 system-ui;padding:24px}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dcd9d6;padding-bottom:18px}strong{font-size:23px;letter-spacing:-1px}small{color:#696173}h1{font-size:clamp(28px,4vw,40px);margin:24px 0 16px;letter-spacing:-1.6px}
+nav,main{display:flex;gap:12px}nav{flex-wrap:wrap;margin-bottom:20px}input,select,button{font:inherit;border:1px solid #ddd7e3;background:white;border-radius:12px;padding:12px;color:inherit;min-width:0}input{flex:2;min-width:190px}select{flex:1;min-width:128px}
+button{cursor:pointer;text-align:left}button:hover{background:#eee5ff}button.active{background:#7146d6;color:white}aside{width:34%;height:68vh;overflow:auto}aside button{width:100%;margin:0 0 5px}article{flex:1;background:white;border-radius:20px;padding:24px}h2,h3{margin:0 0 8px;line-height:1.2}h3{margin-top:22px;font-size:16px}article button{padding:7px 10px;margin:3px;font-size:14px}section{background:#282236;border-radius:14px;padding:18px;color:white;margin-top:18px}b{color:#dffa82}a{color:#7146d6}li{margin-bottom:7px}ol{padding-left:20px}p{margin:6px 0}article small{display:block;margin-top:12px}
+@media(max-width:680px){body{padding:14px}main{display:block}aside{height:170px;width:100%;margin-bottom:15px}article{padding:16px}nav{gap:7px}}
+</style>
+<header><strong>〽 Repwave</strong><small>OFFLINE DIRECTORY</small></header>
+<h1>Exercise library</h1>
+<nav><input id="query" placeholder="Search exercises or muscles" aria-label="Search">
+<select id="gear" aria-label="Equipment"><option value="">All equipment</option></select>
+<select id="difficulty" aria-label="Difficulty"><option value="">All levels</option></select>
+<select id="mode" aria-label="Counting"><option value="">All counting modes</option><option value="auto">Estimated reps</option><option value="manual">Manual reps</option></select></nav>
+<p id="summary"></p><main><aside id="results"></aside><article id="details"></article></main>
+<script>
+const data=__ROWS__
+const $=id=>document.getElementById(id)
+for(const [id,k] of [['gear','equipment'],['difficulty','level']])for(const v of [...new Set(data.map(r=>r[k]))].sort())$(id).add(new Option(v,v))
+function add(parent,type,label){
+ const el=document.createElement(type);el.textContent=label;parent.append(el);return el
+}
+function show(r){
+ const root=$('details');root.replaceChildren()
+ document.querySelectorAll('aside button').forEach(el=>el.classList.toggle('active',el.textContent===r.name))
+ add(root,'h2',r.name)
+ add(root,'p',[r.equipment,r.level,...r.primaryMuscles].join(' · '))
+ if(r.secondaryMuscles.length)add(root,'small','Also works '+r.secondaryMuscles.join(', '))
+ const box=add(root,'section','')
+ add(box,'b',r.profile==='manual'?'Manual reps':'Estimated reps · '+r.threshold+' g · '+r.cooldown+' s cooldown')
+ add(box,'p',r.motion)
+ add(root,'small','Detector settings are starting estimates. Check technique and confirm your count.')
+ add(root,'h3','Instructions')
+ const ol=add(root,'ol','')
+ for(const step of r.instructions)add(ol,'li',step)
+ add(root,'h3','Common mistake for this movement group')
+ add(root,'p',r.mistake)
+ function link(name){add(root,'button',name).onclick=()=>{const t=data.find(x=>x.name===name);show(t);root.scrollIntoView({block:'start'})}}
+ if(r.alternatives.length){add(root,'h3','Related exercises');r.alternatives.forEach(link)}
+ if(r.progression){add(root,'h3','Higher difficulty to review');link(r.progression)}
+ if(r.source.startsWith('https'))add(add(root,'small',''),'a','Source · Free Exercise DB').href=r.source
+}
+function filter(){
+ const q=$('query').value.toLowerCase().trim().split(/\s+/)
+ const items=data.filter(r=>q.every(w=>[r.name,...r.primaryMuscles,...r.secondaryMuscles,r.equipment].join(' ').toLowerCase().includes(w))&&(!$('gear').value||$('gear').value===r.equipment)&&(!$('difficulty').value||$('difficulty').value===r.level)&&(!$('mode').value||$('mode').value===(r.profile==='manual'?'manual':'auto')))
+ $('summary').textContent=items.length+' of '+data.length+' exercises'
+ $('results').replaceChildren();$('results').scrollTop=0
+ for(const r of items)add($('results'),'button',r.name).onclick=()=>show(r)
+ if(items.length)show(items[0]);else $('details').textContent='No matches. Try fewer filters.'
+}
+document.querySelector('nav').oninput=filter;filter()
+</script></html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repwave · Motion simulator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f1;color:#262330;font:14px Arial,sans-serif}main,header{width:min(1160px,93%);margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}header{height:80px;border-bottom:1px solid #dedcd6}strong{font-size:23px;letter-spacing:-1px;display:flex;align-items:center;gap:10px}small,.muted{color:#736f7b}h1{font-size:clamp(29px,4vw,42px);letter-spacing:-1.7px;margin:0}h2{font-size:19px;letter-spacing:-.6px;margin:0}button,input,select{font:inherit;color:inherit}button,select,input[type=number]{border:1px solid #dddbe1;border-radius:10px;padding:11px 14px;background:white}button{font-weight:bold;cursor:pointer}button:hover{filter:brightness(.94)}button:disabled{opacity:.5;cursor:default}.title{margin:35px 0 23px}.grid{display:grid;grid-template-columns:2.35fr 1fr;gap:20px}section,aside,article{background:white;border:1px solid #e4e1dd;border-radius:21px;padding:25px;min-width:0}section{background:#242036;color:white;border:none;display:flex;flex-direction:column;justify-content:space-between}.tag{border-radius:20px;background:#39334d;padding:7px 12px;color:#d9cef9;font-size:12px}.stats{display:flex;margin:24px 0;gap:10%;color:#c1bcd0;font-size:13px}.stats b{display:block;color:white;font-size:34px;margin-top:5px;letter-spacing:-1px}.stats div:first-child b{color:#e0fa83}canvas{width:100%;height:230px;display:block}.legend{display:flex;gap:18px;font-size:12px;color:#dad6e6;flex-wrap:wrap;margin:15px 0}.legend span:before{content:'';display:inline-block;background:var(--c);height:3px;width:15px;vertical-align:middle;margin-right:6px}.legend span:last-child:before{height:8px;width:8px;border-radius:50%}section button{background:#e0fa83;border:none;color:#242036;min-width:104px}input[type=range]{accent-color:#7952dc;width:100%;margin:12px 0 0;cursor:pointer}section input[type=range]{accent-color:#d2bcff;margin:0;min-width:0}aside label{display:block;margin:21px 0 0;font-weight:600}select,input[type=number]{width:100%;margin-top:9px}output{float:right;color:#744cd2}aside button{border:none;color:#744cd2;padding:4px}hr{border:none;border-top:1px solid #eceaf0;margin:23px 0 0}article{margin:20px 0 50px}form{display:flex;align-items:end;gap:14px;margin:18px 0}form label{flex:1;min-width:0}form label:first-child{flex:2}form button{background:#7146d6;color:white;border-color:transparent}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:13px;border-top:1px solid #eee}th{color:#756f80;font-size:12px}td button{padding:4px 8px}#time{white-space:nowrap;font:12px monospace} @media(max-width:850px){.grid{grid-template-columns:1fr}form{display:grid;grid-template-columns:1fr 1fr}form label:first-child{grid-column:span 2}section,aside,article{padding:17px}.stats{justify-content:space-between;gap:4px}.stats b{font-size:25px}.title{flex-wrap:wrap}canvas{height:195px}.legend{gap:9px}header{height:65px}}
+</style>
+<header><strong><svg width="37" height="37" viewBox="0 0 38 38"><rect width="38" height="38" rx="11" fill="#7146d6"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#e0fa83" stroke-width="3" stroke-linejoin="round" fill="none"/></svg>Repwave</strong><span class="muted">● &nbsp; Local only</span></header>
+<main><div class="row title"><h1>Rep simulator</h1><button id="generate">↻ &nbsp; New waveform</button></div>
+<div class="grid"><section><div class="row"><h2>Wrist acceleration</h2><span class="tag">Synthetic · 50 Hz</span></div>
+<div class="stats"><div>Detected reps<b id="count"></b></div><div>Simulated reps<b id="truth"></b></div><div>Dominant axis<b id="axis"></b></div></div>
+<canvas aria-label="Acceleration in g over time with detected peaks"></canvas>
+<div class="legend"><span style="--c:#817897">Raw</span><span style="--c:#c3a6ff">Filtered</span><span style="--c:#f7b68e">Threshold</span><span style="--c:#e0fa83">Detected rep</span></div>
+<div class="row"><button id="play">▶ &nbsp; Replay</button><input aria-label="Playback position" type="range" id="seek" min="0"><span id="time"></span></div></section>
+<aside><div class="row"><h2>Detector settings</h2><button id="reset">Reset</button></div>
+<label>Exercise<select id="exercise"></select></label>
+<div id="controls"></div></aside></div>
+<article><div class="row"><h2>Workout log</h2><button id="csv">↓ &nbsp; Export CSV</button></div>
+<form><label>Exercise<select id="lift"></select></label><label>Reps<input id="reps" required type="number" min="1"></label><label>Weight (kg)<input id="kg" required type="number" min="0" step="any" value="12"></label><label>RPE<input id="effort" required type="number" min="1" max="10" step=".5" value="8"></label><button>＋ Log set</button></form>
+<div class="scroll"><table><thead><tr><th>Date & time<th>Exercise<th>Reps<th>Weight (kg)<th>RPE<th></thead><tbody></tbody></table></div></article></main>
+<script>
+function detect(samples,alpha,height,cooldown){
+ const channels=[0,1,2].map(j=>samples.map(s=>s[j]))
+ const variance=a=>{const mean=a.reduce((s,x)=>s+x,0)/a.length;return a.reduce((s,x)=>s+(x-mean)**2,0)}
+ const energy=channels.map(variance),axis=energy.indexOf(Math.max(...energy)),raw=channels[axis]
+ let y=0,peak=-1,last=-Infinity
+ const filtered=raw.map(x=>y+=alpha*(x-y)),peaks=[]
+ filtered.forEach((v,i)=>{
+   if(v>=height && (peak<0||v>filtered[peak]))peak=i
+   if(peak>=0 && v<height*.55){
+     if(peak-last>=cooldown*50){last=peak;peaks.push({index:peak,confirmed:i})}
+     peak=-1
+   }
+ })
+ return {axis,raw,filtered,peaks}
+}
+function simulate(n,period,noise,axis,seed){
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296-.5)
+ return Array.from({length:Math.round(n*period*50)+1},(_,i)=>{
+ const t=i/(period*50),phase=2*Math.PI*(t+.035*Math.sin(t*3))
+ const motion=(.72+.12*Math.sin(Math.floor(t)*4+seedOffset))*(Math.sin(phase)-.22*Math.sin(2*phase))
+ return [0,1,2].map(j=>motion*(j===axis?1:.18)+noise*(random()+random()))
+ })
+}
+var seedOffset=0
+const $=id=>document.getElementById(id)
+const lifts=['Biceps curl','Bench press','Lateral raise','Shoulder press','Goblet squat','Dumbbell row']
+for(const id of ['exercise','lift'])for(const lift of lifts)$(id).add(new Option(lift,lift))
+const settings=[
+ ['height','Peak threshold',.05,1,.05,.4,' g'],['alpha','Smoothing',0,95,1,80,'%'],['gap','Cooldown',.1,4,.1,.8,' s'],
+ ['cycles','Simulated reps',1,20,1,8,''],['period','Seconds per rep',.6,5,.1,2,' s'],['noise','Sensor noise',0,.6,.01,.14,' g']]
+for(const [id,name,min,max,step,v] of settings)$('controls').insertAdjacentHTML('beforeend', (id==='cycles'?'<hr>':'')+'<label><output id="'+id+'Out"></output>'+name+'<input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'"></label>')
+let data,seed=42,frame,rows=[]
+try{rows=JSON.parse(localStorage.repwave||'[]')}catch{}
+const canvas=document.querySelector('canvas'),seek=$('seek'),value=id=>+$(id).value
+function stopPlayback(){cancelAnimationFrame(frame);frame=null;$('play').textContent=+seek.value===+seek.max?'▶ Replay':'▶ Play'}
+function update(){
+ settings.forEach(([id,,,,,,unit])=>$(id+'Out').textContent=$(id).value+unit)
+ const samples=simulate(value('cycles'),value('period'),value('noise'),[1,2,0,1,2,0][$('exercise').selectedIndex],seed)
+ data=detect(samples,1-value('alpha')/100,value('height'),value('gap'))
+ seek.value=seek.max=samples.length-1
+ $('truth').textContent=value('cycles');$('axis').textContent='XYZ'[data.axis]
+ stopPlayback();draw()
+}
+function draw(){
+ const {raw,filtered,peaks}=data,end=+seek.value,total=+seek.max
+ const visible=peaks.filter(p=>p.confirmed<=end)
+ $('count').textContent=visible.length;$('reps').value=visible.length
+ $('time').textContent=(end/50).toFixed(1)+' / '+total/50+'s'
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio,c=canvas.getContext('2d')
+ canvas.width=w*d;canvas.height=h*d;c.scale(d,d)
+ const limit=Math.max(1.15,...raw.map(Math.abs)),X=i=>36+(w-53)*i/total,Y=v=>8+(h-38)*(1-v/limit)/2
+ function line(points,color,width=1){c.beginPath();points.forEach(([x,y])=>c.lineTo(x,y));c.strokeStyle=color;c.lineWidth=width;c.stroke()}
+ c.font='11px Arial';c.fillStyle='#b4adc9'
+ for(let v=-1;v<=1;v+=.5){c.fillText(v+'g',0,Y(v)+4);line([[36,Y(v)],[w-17,Y(v)]],'#49425c')}
+ c.textAlign='center'
+ const ticks=w<500?4:8
+ for(let i=0;i<=ticks;i++){const x=X(total*i/ticks);line([[x,8],[x,h-30]],'#39344d');c.fillText(+(total*i/ticks/50).toFixed(1)+'s',x,h-7)}
+ c.setLineDash([5,5]);line([[36,Y(value('height'))],[w-17,Y(value('height'))]],'#f7b68e');c.setLineDash([])
+ for(const a of [raw,filtered])line(a.slice(0,end+1).map((v,i)=>[X(i),Y(v)]),a===raw?'#817897':'#c3a6ff',a===raw?1:2.6)
+ for(const {index:i} of visible){c.beginPath();c.arc(X(i),Y(filtered[i]),5,0,7);c.fillStyle='#e0fa83';c.fill();c.strokeStyle='#242036';c.lineWidth=1.5;c.stroke()}
+}
+$('controls').oninput=update
+$('exercise').onchange=()=>{$('lift').value=$('exercise').value;$('period').value=[2,2.4,2.8,2.2,3,1.8][$('exercise').selectedIndex];update()}
+$('reset').onclick=()=>{settings.forEach(([id,,,,,v])=>$(id).value=v);$('exercise').selectedIndex=0;seed=42;seedOffset=0;$('exercise').onchange()}
+$('generate').onclick=()=>{seed++;seedOffset=seed;update()}
+seek.oninput=()=>{stopPlayback();draw()}
+$('play').onclick=()=>{
+ if(frame)return stopPlayback()
+ if(+seek.value===+seek.max)seek.value=0
+ const start=performance.now()-seek.value*20
+ $('play').textContent='Ⅱ Pause'
+ function tick(){seek.value=Math.floor((performance.now()-start)/20);draw();if(+seek.value>=+seek.max)stopPlayback();else frame=requestAnimationFrame(tick)}
+ tick()
+}
+function render(){
+ const body=document.querySelector('tbody');body.replaceChildren();$('csv').disabled=!rows.length
+ if(!rows.length)body.innerHTML='<tr><td colspan="6" class="muted">No sets logged yet. Review the rep count before logging a set.</td></tr>'
+ rows.forEach((r,i)=>{
+ const tr=body.insertRow()
+ for(const v of [new Date(r.timestamp).toLocaleString(),r.exercise,r.reps,r.weight_kg,r.rpe])tr.insertCell().textContent=v
+ const b=document.createElement('button');b.textContent='Delete';b.onclick=()=>{if(confirm('Delete this set?'))save(rows.filter((_,j)=>j!==i))};tr.insertCell().append(b)
+ })
+}
+function save(next){rows=next;render();try{localStorage.repwave=JSON.stringify(rows)}catch{alert('Storage unavailable. Export CSV before leaving.')}}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();save([{timestamp:new Date().toISOString(),exercise:$('lift').value,reps:value('reps'),weight_kg:value('kg'),rpe:value('effort')},...rows])}
+$('csv').onclick=()=>{
+ const fields=['timestamp','exercise','reps','weight_kg','rpe']
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[fields.join(','),...rows.map(r=>fields.map(k=>r[k]).join(','))].join('\r\n')],{type:'text/csv'}));a.download='workout.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+update();render();window.onresize=()=>{const r=$('reps').value;draw();$('reps').value=r}
+</script></html>
