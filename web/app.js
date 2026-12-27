@@ -539,9 +539,16 @@ function metaTags(r) {
 }
 function syncSliders() { $('thOut').textContent = (+th.value).toFixed(2); $('cdOut').textContent = (+cd.value).toFixed(2) }
 th.oninput = cd.oninput = () => { syncSliders(); if (!running) drawWave() }
+// Three ways to count: strap the phone on (sensor), a compatible watch, or manual (tap or type).
 function setMode(m) {
   mode = m
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m))
+  const watch = m === 'watch'
+  $('watchPanel').hidden = !watch
+  for (const id of ['gauge', 'tStart', 'tEnd']) { const e = $(id); if (e) (id === 'gauge' ? e.closest('.split') : e).hidden = watch }
+  $('tStart').closest('.actions').hidden = watch
+  $('tType').hidden = m !== 'tap' || running
+  if (watch) { $('strap').hidden = true; $('tapPad').hidden = true; renderWatchPanel(); return }
   $('tapPad').hidden = m !== 'tap'
   $('tapPad').textContent = running ? 'Tap for each rep' : 'Start the set, then tap here for each rep'
   $('wave').hidden = m === 'tap'
@@ -549,11 +556,32 @@ function setMode(m) {
   $('scopeAxis').textContent = m === 'tap' ? 'Tap' : 'Live'
   if (m !== 'tap') requestAnimationFrame(() => { sizeCanvas($('wave')); drawWave() })
 }
+function renderWatchPanel() {
+  const t = $('wpText'), b = $('tWatch')
+  if (typeof WEAR === 'undefined' || !WEAR) {
+    b.hidden = true
+    t.textContent = window.Capacitor?.isNativePlatform?.() ? 'Connecting to your watch…'
+      : /iphone|ipad|mac/i.test(navigator.userAgent) ? 'Apple Watch counting is in the RepWave iPhone app. In the browser, strap your phone on or log manually.'
+      : 'Watch counting needs the RepWave Android app with a Wear OS watch (Pixel Watch, Galaxy Watch…). In the browser, strap your phone on or log manually.'
+    return
+  }
+  if ($('tWatch').dataset.state === 'none' || !wearName) { b.hidden = true; t.textContent = 'No watch connected. Install RepWave on a Wear OS watch and keep it near this phone. The install guide is on the RepWave website.'; return }
+  b.hidden = false
+  t.textContent = wearMissing ? `RepWave isn't on ${wearName} yet.` : `${wearName} counts the reps, the set ends by itself, and it shows up here live.`
+}
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   if (running) return
   prefs.mode = b.dataset.mode; savePrefs(); setMode(b.dataset.mode)
 })
 $('tPick').onclick = () => { go('coach'); $('ask').focus() }
+// Manual: skip counting and type the set.
+$('tType').onclick = () => {
+  if (!current) return toast('Pick an exercise first')
+  const last = [...sets].reverse().find(s => s.exercise === current.name), w = weightFor(current)
+  setTimes = null
+  $('rReps').value = ''; $('rKg').value = (w?.kg ?? last?.weight_kg) ?? ''; $('rRpe').value = ''
+  $('review').hidden = false; $('rReps').focus(); $('review').scrollIntoView({behavior: 'smooth', block: 'center'})
+}
 
 function sizeCanvas(c) {
   const r = c.getBoundingClientRect(), d = devicePixelRatio || 1
@@ -1361,17 +1389,21 @@ if (HC) {
 // ---------- Wear OS watch (Android app) ----------
 // Same flow as the Apple Watch: start a set from the phone, follow it live, and the watch's saved
 // sets land in this log. Only shown when a RepWave watch is connected.
-let wearMissing = false
-const WEAR = native ? (window.Capacitor.Plugins?.WearLink || window.Capacitor.registerPlugin?.('WearLink')) : null
+var wearMissing = false, wearName = ""
+var WEAR
+WEAR = native ? (window.Capacitor.Plugins?.WearLink || window.Capacitor.registerPlugin?.('WearLink')) : null
 prefs.wearSeen ||= []
 async function wearCheck() {
   if (!WEAR) return
   try {
     const st = await WEAR.status(), w = st.watches?.[0]
-    $('tWatch').hidden = !w
-    wearMissing = !!w && w.installed === false
-    if (w) $('tWatch').textContent = wearMissing ? `⌚ Install RepWave on ${w.name || 'your watch'}` : `⌚ Start on ${w.name || 'watch'}`
-  } catch { $('tWatch').hidden = true }
+    wearMissing = !!w && w.installed === false; wearName = w ? (w.name || 'your watch') : ''
+    $('tWatch').dataset.state = w ? 'ok' : 'none'
+    if (w) $('tWatch').textContent = wearMissing ? `⌚ Install RepWave on ${wearName}` : `⌚ Start on ${wearName}`
+    // A watch running RepWave is the easiest way to count: suggest it the first time it appears.
+    if (w && !wearMissing && !prefs.watchSuggested && !running) { prefs.watchSuggested = true; prefs.mode = 'watch'; savePrefs(); setMode('watch') }
+  } catch { $('tWatch').dataset.state = 'none' }
+  if (mode === 'watch') renderWatchPanel()
   try {
     const {sets: got = []} = await WEAR.takeSets()
     let added = 0
@@ -1404,6 +1436,7 @@ if (WEAR) {
     $('liveBar').hidden = false; $('liveName').textContent = l.exercise
     $('liveState').textContent = {recording: 'Counting on your watch', review: 'Check the count on your watch', rest: 'Resting', countdown: 'Get ready…'}[l.phase] || 'Ready on your watch'
     $('liveReps').textContent = ['recording', 'review'].includes(l.phase) ? l.reps : ''
+    if (mode === 'watch') $('wpTitle').textContent = l.phase === 'recording' ? `Counting on your watch · ${l.reps}` : l.phase === 'rest' ? 'Resting' : 'Count on your watch'
     $('liveHr').textContent = l.bpm ? `♥ ${l.bpm}` : ''
     if (l.phase === 'rest') wearCheck()
     liveTimer = setTimeout(() => { $('liveBar').hidden = true }, 120e3)

@@ -312,6 +312,9 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 .bw #bwNow{font-size:22px}
 #bwSpark svg{width:100%;height:44px;display:block}
 .plates{display:block;margin-top:4px;color:var(--tint)!important}
+#modeRow button{white-space:nowrap;font-size:15px;padding-left:6px;padding-right:6px}
+.watchpanel{margin:12px 0;padding:14px 16px;background:var(--card-2);border-radius:16px}.watchpanel p{font-size:14px;color:var(--label-2);margin:4px 0 10px}.watchpanel button{width:100%;border-radius:999px}
+#tType{display:block;margin:8px auto 0}
 .watchgo{width:100%;margin-top:10px;border-radius:999px;background:var(--tint-soft);color:var(--tint)}
 .livebar{position:sticky;top:8px;z-index:6;display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 16px;border-radius:999px;color:#fff;background:linear-gradient(90deg,#FF7A18,#FF2D55 50%,#5B21E6);box-shadow:0 8px 22px rgba(255,45,85,.3)}
 .livebar div{flex:1;min-width:0}.livebar b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.livebar small{color:rgba(255,255,255,.9);font-size:12px}
@@ -466,8 +469,14 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
     <div class="wsug" id="tSuggest" hidden></div>
     <div id="tDemo"></div>
     <div class="seg" id="modeRow" role="group" aria-label="Counting mode">
-      <button data-mode="sensor" aria-pressed="true">Phone sensor</button>
-      <button data-mode="tap" aria-pressed="false">Tap to count</button>
+      <button data-mode="sensor" aria-pressed="true">📱 Strap phone</button>
+      <button data-mode="watch" aria-pressed="false">⌚ Watch</button>
+      <button data-mode="tap" aria-pressed="false">✋ Manual</button>
+    </div>
+    <div class="watchpanel" id="watchPanel" hidden>
+      <b id="wpTitle">Count on your watch</b>
+      <p id="wpText"></p>
+      <button id="tWatch" class="primary" hidden>⌚ Start on watch</button>
     </div>
     <div class="strap" id="strap">
       <svg viewBox="0 0 160 90" aria-hidden="true">
@@ -502,11 +511,11 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
       </div>
     </div>
 
+    <button class="ghost" id="tType" hidden>Type the reps instead</button>
     <div class="actions">
       <button class="go" id="tStart">Start</button>
       <button id="tEnd" disabled>End</button>
     </div>
-    <button id="tWatch" class="watchgo" hidden>⌚ Start on watch</button>
     <label class="check handsfree"><span>Hands-free<br><small>Save each set and start the next after rest</small></span><input type="checkbox" class="switch" id="handsFree"></label>
     <details class="settings"><summary>Rep counter tuning</summary>
       <p class="muted" id="calibNote" style="font-size:13.5px;margin:10px 0 0"></p>
