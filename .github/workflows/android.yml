@@ -30,7 +30,11 @@ jobs:
           npx cap sync android
           # Health Connect needs Android 8 (API 26) or later.
           sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
-          grep minSdkVersion android/variables.gradle
+          # Health Connect 1.1 must be compiled against Android 16 (API 36); the app still targets 35.
+          sed -i 's/compileSdkVersion = [0-9]*/compileSdkVersion = 36/' android/variables.gradle
+          echo "android.suppressUnsupportedCompileSdk=36" >> android/gradle.properties
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+          grep -E "minSdkVersion|compileSdkVersion" android/variables.gradle
           # Every build gets a higher version so it installs over the previous one.
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle
