@@ -40,11 +40,11 @@ const node = (tag, attrs = {}) => { const n = document.createElementNS(NS, tag);
 let uid = 0
 const lastSide = new Map()   // key -> 'front' | 'back', so redraws keep the side the person turned to
 
-// Cues that tell front from back at a glance: a face and collarbones in front; hair, spine and
-// shoulder-blade lines behind. Drawn for the full figure (x 0..200).
+// Cues that tell front from back at a glance, on a faceless figure: collarbones and a navel in
+// front; hair, spine and shoulder-blade lines behind. Drawn for the full figure (x 0..200).
 const FACE = [
-  ['ellipse', {cx: 92, cy: 37, rx: 2.6, ry: 1.8}], ['ellipse', {cx: 108, cy: 37, rx: 2.6, ry: 1.8}],
-  ['path', {d: 'M100 39L98 46L101 47', fill: 'none'}],   ['path', {d: 'M78 82Q90 78 99 83M122 82Q110 78 101 83', fill: 'none'}],
+  ['path', {d: 'M78 82Q90 78 99 83M122 82Q110 78 101 83', fill: 'none'}],
+  ['circle', {cx: 100, cy: 205, r: 1.6}],
 ]
 const NAPE = [
   ['path', {d: 'M80 38C80 22 89 15 100 15C111 15 120 22 120 38C118 32 112 28 100 28C88 28 82 32 80 38Z', class: 'bm-hair'}],
@@ -107,7 +107,7 @@ function figure(name, shapes, cues, {style, onTap}) {
 }
 
 /**
- * A body you can turn: one figure in 3D, front with a face, back with hair and spine.
+ * A body you can turn: one figure in 3D, front with collarbones, back with hair and spine.
  * Drag or swipe to rotate, or use the Front / Back control. style(muscle) -> {fill, opacity?, title?, pressed?}.
  * side: 'front' | 'back' | 'auto' (auto shows the side with more highlighted muscles).
  */

@@ -56,6 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view android >/dev/null 2>&1 || gh release create android --title "Repwave for Android" --latest=false \
+          gh release view android >/dev/null 2>&1 || gh release create android --title "RepWave for Android" --latest=false \
             --notes "Download repwave.apk on your Android phone and open it. Allow installing from your browser when asked. New versions install over the old one and keep your data."
           gh release upload android repwave.apk --clobber

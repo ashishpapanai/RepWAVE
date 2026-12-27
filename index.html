@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Repwave</title>
+<title>RepWave</title>
 <meta name="description" content="Count reps with your phone, find exercises with an on-device AI, and log workouts. Runs in your browser, no account.">
 <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -284,7 +284,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
 <body>
 <header class="topbar">
   <div class="row" style="gap:12px">
-    <div class="logo"><img src="web/icon.svg" width="28" height="28" alt="" style="border-radius:7px">Repwave</div>
+    <div class="logo"><img src="web/icon.svg" width="28" height="28" alt="" style="border-radius:7px">RepWave</div>
     <span class="status">Works offline</span>
   </div>
   <nav><a href="Directory.html">Catalog</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav>
@@ -497,7 +497,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
   <div class="card privacy">
     <div class="row spread"><h2 style="margin:0">Yours, on this device</h2><span class="tag cyan">No account · No server</span></div>
     <ul>
-      <li>Your log, saved exercises, routines and reminders are stored only in this browser. Repwave has no server, no analytics and no sign-in.</li>
+      <li>Your log, saved exercises, routines and reminders are stored only in this browser. RepWave has no server, no analytics and no sign-in.</li>
       <li>Nothing is sent anywhere unless you choose to: downloading the AI model, or exporting a file you keep.</li>
       <li>Clearing this site's data or using private browsing erases it, so keep a backup. <b>Save backup</b> opens your share sheet: pick iCloud Drive, Google Drive, Files or email. Your cloud, your file.</li>
     </ul>
@@ -521,7 +521,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
 
   <div class="card">
     <div class="row spread"><h2 style="margin:0">Reminders</h2><span class="tag" id="notifyState"></span></div>
-    <p class="muted" style="font-size:14px">Reminders are checked on this device. Notifications appear while Repwave is open or installed and running. Your browser can't wake a closed web page without a server, and Repwave doesn't use one. For reminders when Repwave is closed, tap <b>Calendar</b> to add the reminder to your own calendar app with an alert.</p>
+    <p class="muted" style="font-size:14px">Reminders are checked on this device. Notifications appear while RepWave is open or installed and running. Your browser can't wake a closed web page without a server, and RepWave doesn't use one. For reminders when RepWave is closed, tap <b>Calendar</b> to add the reminder to your own calendar app with an alert.</p>
     <div class="row" style="margin:6px 0 4px">
       <button id="notifyAsk">Allow notifications</button>
       <span class="muted" id="notifyDenied" hidden style="font-size:13.5px">Notifications are blocked. You can allow them in your browser's site settings, or use Calendar.</span>
@@ -564,7 +564,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
     </div>
     <div class="strava">
       <div class="row spread"><b>Strava</b><span class="tag" id="stravaState">Not connected</span></div>
-      <p class="muted" id="stravaNote" style="font-size:13px">Connect once to upload workouts with one tap. Repwave has no server: you use your own free Strava API app, and its keys stay in this browser.</p>
+      <p class="muted" id="stravaNote" style="font-size:13px">Connect once to upload workouts with one tap. RepWave has no server: you use your own free Strava API app, and its keys stay in this browser.</p>
       <div class="row" id="stravaOne" hidden><button id="stravaShared" class="strava-btn">Connect with Strava</button></div>
       <details id="stravaSetup">
         <summary id="stravaOwnLabel">Connect Strava</summary>
@@ -631,7 +631,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
 <dialog id="wDlg" aria-labelledby="wTitle">
   <form method="dialog" id="wForm">
     <h2 id="wTitle" style="margin:0 0 4px">Smart weights</h2>
-    <p class="muted" style="margin:0 0 14px;font-size:15px">Five quick questions to pick your starting weights. Then Repwave adjusts them from the sets you log. Stays on this device.</p>
+    <p class="muted" style="margin:0 0 14px;font-size:15px">Five quick questions to pick your starting weights. Then RepWave adjusts them from the sets you log. Stays on this device.</p>
     <fieldset class="wq"><legend>1. Your goal</legend>
       <label><input type="radio" name="goal" value="strength">Get stronger <small>4–6 reps</small></label>
       <label><input type="radio" name="goal" value="muscle" checked>Build muscle <small>8–12 reps</small></label>
@@ -655,7 +655,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
   </form>
 </dialog>
 <dialog id="licDlg" aria-labelledby="licTitle">
-  <div class="licHead"><img src="web/icon.svg" width="64" height="64" alt=""><h2 id="licTitle">Unlock Repwave</h2></div>
+  <div class="licHead"><img src="web/icon.svg" width="64" height="64" alt=""><h2 id="licTitle">Unlock RepWave</h2></div>
   <p id="licLead">One payment of <b>€5</b>, yours for life. No subscription, no account, and your data stays on your phone.</p>
   <ul class="licList"><li>Every feature, including future updates</li><li>Rep counting, smart and AI plans, recovery</li><li>Supports an independent, open-source app</li></ul>
   <button class="go" id="licBuy" style="width:100%">Buy lifetime licence · €5</button>
@@ -663,7 +663,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
   <label>Already bought it? Enter your key<input id="licKey" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"></label>
   <div class="row" style="margin-top:10px"><button class="primary" id="licActivate">Activate</button><button class="ghost" id="licLater">Not now</button></div>
   <p id="licMsg" role="status" style="font-size:14px;margin:10px 0 0"></p>
-  <p class="muted" style="font-size:12px;margin:14px 0 0">Prefer free? Repwave is open source: use it in the browser at ashishpapanai.github.io/RepWAVE or build it yourself.</p>
+  <p class="muted" style="font-size:12px;margin:14px 0 0">Prefer free? RepWave is open source: use it in the browser at ashishpapanai.github.io/RepWAVE or build it yourself.</p>
 </dialog>
 <div class="toast" id="toast" hidden role="status"></div>
 <script type="module" src="web/app.js"></script>

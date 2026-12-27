@@ -57,7 +57,7 @@ struct HomeScreen: View {
             }.padding()
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("Repwave").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("RepWave").navigationBarTitleDisplayMode(.inline)
     }
 
     private var hero: some View {

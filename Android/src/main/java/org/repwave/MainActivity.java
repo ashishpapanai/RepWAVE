@@ -63,7 +63,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         EditText f=new EditText(this);f.setHint(hint);f.setSingleLine();page.addView(f);return f;
     }
     void home(){
-        reset();text("Repwave").setTextSize(23);
+        reset();text("RepWave").setTextSize(23);
         EditText query=field("Exercise or muscle");
         button("Search",()->results(query.getText().toString(),0));
         button("Browse all",()->results("",0));

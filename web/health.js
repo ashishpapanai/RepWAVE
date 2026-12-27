@@ -23,7 +23,7 @@ export function workouts(sets) {
       id: 'repwave-' + day, day, version: list.length, last,
       start: start.toISOString(), end: new Date(last.getTime() + 2 * 60e3).toISOString(),
       title: `Strength training · ${list.length} set${list.length === 1 ? '' : 's'}`,
-      notes: lines.join('\n') + '\nLogged with Repwave',
+      notes: lines.join('\n') + '\nLogged with RepWave',
     }
   })
 }

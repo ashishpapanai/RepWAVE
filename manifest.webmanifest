@@ -1,6 +1,6 @@
 {
-  "name": "Repwave",
-  "short_name": "Repwave",
+  "name": "RepWave",
+  "short_name": "RepWave",
   "description": "Count reps with your phone, find exercises with an on-device AI, and log workouts.",
   "start_url": "./#home",
   "scope": "./",

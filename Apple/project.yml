@@ -21,6 +21,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_PREFIX)
         SWIFT_OBJC_BRIDGING_HEADER: Phone/Inference.h
         CLANG_CXX_LANGUAGE_STANDARD: c++17
+        INFOPLIST_KEY_CFBundleDisplayName: RepWave
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
     dependencies:
@@ -35,7 +36,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_PREFIX).watchkitapp
-        INFOPLIST_KEY_CFBundleDisplayName: Repwave
+        INFOPLIST_KEY_CFBundleDisplayName: RepWave
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "4"
     info:
@@ -44,8 +45,8 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(APP_PREFIX)
         WKBackgroundModes: [workout-processing]
-        NSHealthShareUsageDescription: Repwave uses HealthKit for live strength training sessions.
-        NSHealthUpdateUsageDescription: Repwave requests workout access to run a session during your sets.
+        NSHealthShareUsageDescription: RepWave uses HealthKit for live strength training sessions.
+        NSHealthUpdateUsageDescription: RepWave requests workout access to run a session during your sets.
         NSMotionUsageDescription: Wrist acceleration and rotation are used to count and review repetitions.
     entitlements:
       path: Watch/Watch.entitlements

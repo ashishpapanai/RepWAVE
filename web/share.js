@@ -21,7 +21,7 @@ export function summary(daySets) {
   })
   const volume = daySets.reduce((a, s) => a + (s.weight_kg || 0) * s.reps, 0)
   const date = new Date(daySets[0].timestamp).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'})
-  return `Strength workout · ${date}\n${lines.join('\n')}\n${daySets.length} sets${volume ? ` · ${Math.round(volume).toLocaleString()} kg total volume` : ''}\nTracked with Repwave`
+  return `Strength workout · ${date}\n${lines.join('\n')}\n${daySets.length} sets${volume ? ` · ${Math.round(volume).toLocaleString()} kg total volume` : ''}\nTracked with RepWave`
 }
 
 /** A Garmin TCX file Strava's "Upload activity" page accepts. No GPS or heart rate: time and notes only. */

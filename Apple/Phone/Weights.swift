@@ -93,7 +93,7 @@ struct WeightSetup: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { Text("Five quick questions to pick your starting weights. Repwave then adjusts them from the sets you log. Stays on this iPhone.").font(.subheadline) }
+                Section { Text("Five quick questions to pick your starting weights. RepWave then adjusts them from the sets you log. Stays on this iPhone.").font(.subheadline) }
                 Picker("1. Your goal", selection: $p.goal) {
                     Text("Get stronger · 4–6 reps").tag("strength"); Text("Build muscle · 8–12 reps").tag("muscle"); Text("Tone and endurance · 12–20 reps").tag("endurance")
                 }.pickerStyle(.inline)

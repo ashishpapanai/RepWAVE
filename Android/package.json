@@ -1,7 +1,7 @@
 {
   "name": "repwave-android",
   "private": true,
-  "description": "Android app shell for Repwave. Built in CI by .github/workflows/android.yml.",
+  "description": "Android app shell for RepWave. Built in CI by .github/workflows/android.yml.",
   "dependencies": {
     "@capacitor/android": "^7.4.0",
     "@capacitor/cli": "^7.4.0",

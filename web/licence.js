@@ -1,5 +1,5 @@
 // Licence for the downloaded apps: a 7-day trial, then a one-time lifetime key sold through
-// Lemon Squeezy. The website itself stays free. Nothing is stored by Repwave: the key and the
+// Lemon Squeezy. The website itself stays free. Nothing is stored by RepWave: the key and the
 // trial start live on this device, and the key is checked with Lemon Squeezy's public licence API.
 // This is honour-system protection: the code is open and anyone can build it themselves.
 
@@ -27,7 +27,7 @@ export function makeLicence({store, post, config, now = () => Date.now()}) {
     return left > 0 ? {status: 'trial', daysLeft: left} : {status: 'expired'}
   }
 
-  async function activate(rawKey, deviceName = 'Repwave app') {
+  async function activate(rawKey, deviceName = 'RepWave app') {
     const key = String(rawKey || '').trim()
     if (!/^[A-Za-z0-9-]{8,}$/.test(key)) throw new Error('That doesn’t look like a licence key. Copy it from your receipt email.')
     let res

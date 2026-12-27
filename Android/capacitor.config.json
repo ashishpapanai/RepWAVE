@@ -1,6 +1,6 @@
 {
   "appId": "io.github.ashishpapanai.repwave",
-  "appName": "Repwave",
+  "appName": "RepWave",
   "webDir": "www",
   "server": {
     "url": "https://ashishpapanai.github.io/RepWAVE/#home",

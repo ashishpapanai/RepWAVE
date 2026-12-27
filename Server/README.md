@@ -1,6 +1,6 @@
 # One-tap Strava for everyone
 
-The web app can connect anyone's Strava with one tap through a shared "Repwave" Strava app.
+The web app can connect anyone's Strava with one tap through a shared "RepWave" Strava app.
 Strava requires the app secret to stay server-side, so this folder holds a tiny relay that only swaps
 OAuth codes and refresh tokens. It stores nothing, logs nothing, and never sees workouts: uploads go
 straight from the person's browser to Strava with their own token, which stays on their device.
@@ -28,4 +28,4 @@ straight from the person's browser to Strava with their own token, which stays o
 
 - Only origins in `ALLOWED_ORIGINS` (wrangler.toml) can call the relay.
 - Disconnect in the app revokes access on Strava and deletes the tokens from the device.
-- Strava's API agreement forbids using Strava data for AI training; Repwave only uploads and reads nothing back.
+- Strava's API agreement forbids using Strava data for AI training; RepWave only uploads and reads nothing back.

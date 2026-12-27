@@ -812,8 +812,8 @@ function renderStrava() {
   $('stravaSetup').hidden = st === 'connected'
   $('stravaOne').hidden = st === 'connected' || !strava.hasShared()
   $('stravaOwnLabel').textContent = strava.hasShared() ? 'Use your own Strava app instead' : 'Connect Strava'
-  $('stravaNote').textContent = strava.hasShared() ? 'Connect once to upload workouts with one tap. Your Strava login stays on this device; Repwave keeps no account or copy.'
-    : 'Connect once to upload workouts with one tap. Repwave has no server: you use your own free Strava API app, and its keys stay in this browser.'
+  $('stravaNote').textContent = strava.hasShared() ? 'Connect once to upload workouts with one tap. Your Strava login stays on this device; RepWave keeps no account or copy.'
+    : 'Connect once to upload workouts with one tap. RepWave has no server: you use your own free Strava API app, and its keys stay in this browser.'
   $('stravaLinked').hidden = st !== 'connected'
   $('stravaNote').hidden = st === 'connected'
   if (s.clientId && !$('stravaId').value) $('stravaId').value = s.clientId
@@ -986,7 +986,7 @@ const licence = makeLicence({store: localStorage, post: lemonPost, config})
 function openLicence(force = false) {
   const d = $('licDlg'), st = licence.state()
   $('licLater').hidden = force
-  $('licTitle').textContent = st.status === 'expired' ? 'Your free week is over' : 'Unlock Repwave'
+  $('licTitle').textContent = st.status === 'expired' ? 'Your free week is over' : 'Unlock RepWave'
   $('licMsg').textContent = ''
   if (!d.open) d.showModal()
 }
@@ -1006,7 +1006,7 @@ if (native) {
   $('licActivate').onclick = async () => {
     const b = $('licActivate'); b.disabled = true; $('licMsg').style.color = ''; $('licMsg').textContent = 'Checking…'
     try {
-      await licence.activate($('licKey').value, 'Repwave Android')
+      await licence.activate($('licKey').value, 'RepWave Android')
       $('licDlg').close(); renderLicence(); toast('Unlocked for life. Thank you!')
     } catch (e) { $('licMsg').style.color = 'var(--red)'; $('licMsg').textContent = e.message }
     b.disabled = false

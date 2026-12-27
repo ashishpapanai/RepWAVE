@@ -83,7 +83,7 @@ export function makeStrava({store, fetch, shared = null, now = Date.now, sleep =
       if (!s.nonce || q.get('state') !== s.nonce) throw new Error('Strava sign-in did not match this browser. Try Connect again.')
       delete s.nonce; write(s)
       if (q.get('error')) throw new Error('Strava access was not granted')
-      if (!(q.get('scope') || '').includes('activity:write')) throw new Error('Tick “Upload your activities” on Strava so Repwave can upload')
+      if (!(q.get('scope') || '').includes('activity:write')) throw new Error('Tick “Upload your activities” on Strava so RepWave can upload')
       saveTokens(await exchange(s, {grant_type: 'authorization_code', code: q.get('code')}))
       return read().athlete || 'your account'
     },

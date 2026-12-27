@@ -27,7 +27,7 @@ struct RepwaveWatch: App {
                         }.navigationTitle("History")
                     }
                     Text(library.status).font(.caption2)
-                }.navigationTitle("Repwave")
+                }.navigationTitle("RepWave")
             }.environmentObject(library).environmentObject(workout)
         }
     }

@@ -1,6 +1,6 @@
 // "My plan": saved exercises, routines and reminders. Everything lives in this browser's storage.
-// There is no server: notifications fire only while Repwave is open (or installed and running), and
-// calendar export lets the person's own calendar app deliver reminders when Repwave is closed.
+// There is no server: notifications fire only while RepWave is open (or installed and running), and
+// calendar export lets the person's own calendar app deliver reminders when RepWave is closed.
 
 const KEY = 'repwave.plan'
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -46,7 +46,7 @@ export function initPlan({$, el, toast, rows, startRoutine, train}) {
   const permission = () => typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
 
   async function notify(r) {
-    const title = `Time for ${label(r)}`, body = 'Open Repwave to start. Your plan stays on this device.'
+    const title = `Time for ${label(r)}`, body = 'Open RepWave to start. Your plan stays on this device.'
     if (permission() === 'granted') {
       try {
         const reg = await navigator.serviceWorker?.getRegistration()
@@ -90,10 +90,10 @@ export function initPlan({$, el, toast, rows, startRoutine, train}) {
     const routine = data.routines.find(x => x.id === r.routineId)
     const desc = routine ? routine.items.map(i => `${i.name} (${i.sets} sets)`).join('\n') : 'Strength workout'
     const utc = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Repwave//Local plan//EN', 'CALSCALE:GREGORIAN',
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//RepWave//Local plan//EN', 'CALSCALE:GREGORIAN',
       'BEGIN:VEVENT', `UID:${r.id}@repwave.local`, `DTSTAMP:${utc}`, `DTSTART:${stamp(start)}`, `DURATION:PT${r.minutes || 45}M`,
       `RRULE:FREQ=WEEKLY;BYDAY=${r.days.map(d => ICS_DAYS[d]).join(',')}`,
-      `SUMMARY:${esc('Repwave: ' + label(r))}`, `DESCRIPTION:${esc(desc)}`,
+      `SUMMARY:${esc('RepWave: ' + label(r))}`, `DESCRIPTION:${esc(desc)}`,
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc('Time for ' + label(r))}`, `TRIGGER:-PT${r.lead || 0}M`, 'END:VALARM',
       'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n'
   }
@@ -187,7 +187,7 @@ export function initPlan({$, el, toast, rows, startRoutine, train}) {
     try {
       const reg = await navigator.serviceWorker?.getRegistration()
       const opts = {body: 'Reminders are on. They stay on this device.', icon: 'web/icon.svg', tag: 'repwave-test'}
-      reg ? reg.showNotification('Repwave', opts) : new Notification('Repwave', opts)
+      reg ? reg.showNotification('RepWave', opts) : new Notification('RepWave', opts)
     } catch {}
   }
 
@@ -205,7 +205,7 @@ export function initPlan({$, el, toast, rows, startRoutine, train}) {
     if (!file) return
     try {
       const json = JSON.parse(await file.text())
-      if (json.app !== 'repwave' || !json.data) throw new Error('not a Repwave backup')
+      if (json.app !== 'repwave' || !json.data) throw new Error('not a RepWave backup')
       if (!confirm('Replace everything on this device with this backup?')) return
       for (const k of KEYS) if (k in json.data) localStorage.setItem(k, JSON.stringify(json.data[k]))
       location.reload()

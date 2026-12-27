@@ -1,4 +1,4 @@
-// Stateless Strava token relay for Repwave's shared Strava app (Cloudflare Worker).
+// Stateless Strava token relay for RepWave's shared Strava app (Cloudflare Worker).
 // Strava's OAuth needs the app secret for code and refresh exchanges, and a secret can't ship in a
 // public web page. This worker adds the secret and forwards the request. Nothing is stored or logged;
 // workouts never pass through here (the browser uploads straight to Strava with the athlete's token).

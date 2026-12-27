@@ -31,7 +31,7 @@ import HealthKit
         let energy = HKQuantityType(.activeEnergyBurned), heart = HKQuantityType(.heartRate)
         try await health.requestAuthorization(toShare: [workoutType, energy], read: [heart, energy])
         guard health.authorizationStatus(for: workoutType) == .sharingAuthorized else {
-            throw WorkoutError("Allow Repwave to save workouts in the Health app.")
+            throw WorkoutError("Allow RepWave to save workouts in the Health app.")
         }
         let config = HKWorkoutConfiguration()
         config.activityType = .traditionalStrengthTraining
@@ -68,7 +68,7 @@ import HealthKit
         do {
             try await b.endCollection(at: end)
             if sets == 0 { b.discardWorkout(); message = ""; return }
-            try await b.addMetadata([HKMetadataKeyIndoorWorkout: true, "Repwave sets": sets])
+            try await b.addMetadata([HKMetadataKeyIndoorWorkout: true, "RepWave sets": sets])
             _ = try await b.finishWorkout()
             message = "Workout saved to Apple Health · \(sets) set\(sets == 1 ? "" : "s")"
         } catch { message = "Couldn't save the workout: \(error.localizedDescription)" }
