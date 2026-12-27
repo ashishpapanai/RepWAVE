@@ -213,7 +213,7 @@ export function initPlan({$, el, toast, rows, startRoutine, train}) {
   }
   $('wipe').onclick = () => {
     if (!confirm('Delete your log, routines, reminders and settings from this device? This cannot be undone. Export a backup first if you want to keep them.')) return
-    for (const k of [...KEYS, 'repwave.strava']) { try { localStorage.removeItem(k) } catch {} }
+    for (const k of [...KEYS, 'repwave.strava', 'repwave.keys']) { try { localStorage.removeItem(k) } catch {} }
     location.reload()
   }
 

@@ -132,7 +132,7 @@ enum Assistant {
         var body: [String: Any] = ["model": model.trimmingCharacters(in: .whitespacesAndNewlines)]
         if claude {
             request.setValue(key, forHTTPHeaderField: "x-api-key")
-            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
             body["system"] = instructions
             body["messages"] = [user]
             body["max_tokens"] = 350

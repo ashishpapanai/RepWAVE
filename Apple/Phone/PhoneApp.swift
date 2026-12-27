@@ -6,6 +6,8 @@ struct RepwavePhone: App {
     var body: some Scene {
         WindowGroup {
             TabView {
+                NavigationStack { CoachScreen() }
+                    .tabItem { Label("Coach", systemImage: "sparkles") }
                 NavigationStack { Creator() }
                     .tabItem { Label("Exercises", systemImage: "dumbbell") }
                 NavigationStack { CatalogScreen() }.tabItem { Label("Catalog", systemImage: "books.vertical") }
@@ -28,7 +30,7 @@ struct Creator: View {
     @State private var installed = Qwen.installed
     @State private var key = ""
     @State private var hasKey = false
-    @AppStorage("claudeModel") private var claudeModel = "claude-haiku-4-5"
+    @AppStorage("claudeModel") private var claudeModel = "claude-opus-5-5"
     @AppStorage("gptModel") private var gptModel = "gpt-4.1-mini"
     private var model: String { provider == .claude ? claudeModel : gptModel }
     private var ready: Bool {

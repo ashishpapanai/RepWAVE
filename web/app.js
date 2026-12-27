@@ -5,7 +5,9 @@ import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
 import {makeStrava} from './strava.js'
+import {shortlist, planPrompt, planGrammar, parsePlan, slots, swapOptions, swapPrompt, swapGrammar, parseSwap} from './ai-plan.js'
 import config from './config.js'
+import * as cloud from './cloud.js'
 import {bodyMap} from './body.js'
 
 const $ = id => document.getElementById(id)
@@ -157,21 +159,68 @@ function aiUi(state, progress) {
   $('aiLoad').hidden = ai.ready()
   $('aiRemove').hidden = !ai.ready()
 }
-$('aiLoad').onclick = async () => {
+const isCloud = () => !!cloud.PROVIDERS[prefs.model]
+const tierOf = () => ai.MODELS[prefs.model] ? prefs.model : 'standard'
+$('aiModel').append(el('optgroup', {label: 'On this device (offline)'}, ...Object.entries(ai.MODELS).map(([k, m]) => el('option', {value: k, textContent: `${m.label} · ${m.size}`}))),
+  el('optgroup', {label: 'Your API key (online)'}, ...Object.entries(cloud.PROVIDERS).map(([k, m]) => el('option', {value: k, textContent: m.label}))))
+$('aiModel').value = isCloud() ? prefs.model : tierOf()
+function modelNote() {
+  const c = isCloud()
+  for (const id of ['aiLoad', 'aiBar']) if (c) $(id).hidden = true
+  $('aiRemove').hidden = c || !ai.ready()
+  $('aiKeyBox').hidden = !c
+  if (c) {
+    const p = cloud.PROVIDERS[prefs.model], has = cloud.saved(prefs.model)
+    $('aiKey').value = ''; $('aiKey').placeholder = has ? 'Saved · paste to replace' : p.keyHint
+    $('aiKeyModel').value = cloud.model(prefs.model); $('aiKeyForget').hidden = !has
+    $('aiKeyLink').href = p.console
+    $('aiState').textContent = has ? 'Key saved' : 'No key'
+    $('aiModelNote').textContent = `Uses ${p.label} with your own key: the strongest plans and swaps, but needs internet and costs a little per request.`
+    return
+  }
+  $('aiModelNote').textContent = tierOf() === 'large'
+    ? 'Better sessions and swaps. Needs a recent phone or a laptop with 4 GB free memory; slower on older phones.'
+    : 'Fast on any phone. Good for picking exercises; sessions are simpler.'
+}
+modelNote()
+async function refreshCached() {
+  if (isCloud() || (ai.ready() && ai.tier() === tierOf())) return
+  const c = await ai.isCached(tierOf())
+  $('aiState').textContent = c ? 'Downloaded' : 'Not loaded'
+  $('aiLoad').textContent = c ? 'Load model' : `Download and load · ${ai.MODELS[tierOf()].size}`
+  $('aiLoad').hidden = false; $('aiRemove').hidden = !c
+}
+$('aiModel').onchange = () => { prefs.model = $('aiModel').value; savePrefs(); modelNote(); if (!isCloud()) refreshCached() }
+$('aiKeySave').onclick = () => {
+  try { cloud.save(prefs.model, $('aiKey').value, $('aiKeyModel').value); modelNote(); toast('Key saved on this device') } catch (e) { toast(e.message) }
+}
+$('aiKeyForget').onclick = () => { cloud.forget(prefs.model); modelNote(); toast('Key removed') }
+async function loadModel() {
   $('aiLoad').disabled = true
   aiUi('Downloading…', 0)
   try {
-    await ai.load(p => aiUi(p < 1 ? `Downloading ${Math.round(p * 100)}%` : 'Starting…', p))
+    await ai.load(tierOf(), p => aiUi(p < 1 ? `Downloading ${Math.round(p * 100)}%` : 'Starting…', p))
     aiUi('Ready, offline')
     toast('Model loaded. It runs only in this tab.')
-    if ($('ask').value.trim()) ask()
+    return true
   } catch (e) {
     aiUi('Failed')
     toast('Could not load the model: ' + e.message)
+    return false
   } finally { $('aiLoad').disabled = false }
 }
-$('aiRemove').onclick = async () => { await ai.unload(); aiUi('Not loaded'); toast('Model removed from this browser') }
-ai.isCached().then(c => { if (c && !ai.ready()) { $('aiState').textContent = 'Downloaded'; $('aiLoad').textContent = 'Load model' } })
+$('aiLoad').onclick = async () => { if (await loadModel() && $('ask').value.trim()) ask() }
+$('aiRemove').onclick = async () => { await ai.unload(tierOf()); aiUi('Not loaded'); refreshCached(); toast('Model removed from this browser') }
+refreshCached()
+modelNote()
+/** Make sure a model is loaded, asking before a download. */
+async function needModel(what) {
+  if (isCloud()) { if (cloud.saved(prefs.model)) return true; toast('Add your API key in On-device AI first'); $('aiModel').scrollIntoView({block: 'center'}); return false }
+  if (ai.ready() && ai.tier() === tierOf()) return true
+  const m = ai.MODELS[tierOf()]
+  if (!(await ai.isCached(tierOf())) && !confirm(`${what} uses the on-device AI model (${m.label}, ${m.size} download, once). Download it now?`)) return false
+  return loadModel()
+}
 
 // ---------- session builder ----------
 const GEAR = [['Bodyweight', ['body only']], ['Dumbbells', ['dumbbell']], ['Bands', ['bands']], ['Kettlebells', ['kettlebells']],
@@ -269,27 +318,116 @@ function plan() {
     const best = pool.map(r => [score(r), r]).sort((a, b) => b[0] - a[0])[0]
     if (best) chosen.push(best[1]); else missing.add(muscle)
   }
-  lastPlan = chosen
-  const out = $('planOut')
-  if (!chosen.length) return out.replaceChildren(el('p', {className: 'result', textContent: 'No exercises fit those muscles with that equipment. Add equipment or pick other muscles.'}))
   const notes = []
   if (missing.size) notes.push(`No ${[...missing].map(m => NAME[m].toLowerCase()).join(', ')} exercise with your equipment.`)
   const skipped = chosenOrder.slice(count)
   if (skipped.length) notes.push(`${count} exercises fit in ${$('minutes').value} min, so ${skipped.map(m => NAME[m].toLowerCase()).join(', ')} ${skipped.length > 1 ? 'were' : 'was'} left out. Choose more time to include them.`)
-  const list = el('ul', {className: 'plain'})
-  for (const r of chosen) list.append(el('li', {},
-    el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
-      el('span', {className: 'tag tint', textContent: NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]}),
-      el('small', {textContent: ` ${setsPer} × 8–12 · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
-    el('button', {className: 'ghost', textContent: 'Details', onclick: () => { show(r); $('answer').scrollIntoView({behavior: 'smooth'}) }})))
-  out.replaceChildren(el('div', {className: 'result'}, list,
+  renderPlan(chosen.map(r => ({row: r, sets: setsPer, reps: null})), notes)
+  $('shuffle').hidden = false
+}
+function renderPlan(items, notes = [], byAI = false) {
+  lastPlan = items
+  const out = $('planOut')
+  if (!items.length) return out.replaceChildren(el('p', {className: 'result', textContent: 'No exercises fit those muscles with that equipment. Add equipment or pick other muscles.'}))
+  const list = el('ul', {className: 'plain plan-list'})
+  items.forEach((it, i) => {
+    const r = it.row
+    list.append(el('li', {},
+      el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
+        el('span', {className: 'tag tint', textContent: NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]}),
+        el('small', {textContent: ` ${it.sets} × ${it.reps || '8–12'} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
+      el('div', {className: 'acts'},
+        el('button', {className: 'ghost', textContent: 'Swap', 'aria-label': 'Swap ' + r.name, onclick: () => swap(r, nr => { items[i] = {...it, row: nr}; renderPlan(items, notes, byAI) })}),
+        el('button', {className: 'ghost', textContent: 'Details', onclick: () => { show(r); $('answer').scrollIntoView({behavior: 'smooth'}) }}))))
+  })
+  const routine = () => items.map(it => ({name: it.row.name, sets: it.sets, reps: it.reps}))
+  out.replaceChildren(el('div', {className: 'result'},
+    byAI ? el('p', {className: 'muted', style: 'font-size:13px', textContent: `Built by ${byAI.by} from ${byAI.n} catalog exercises that fit your equipment. Swap anything you don't like.`}) : '',
+    list,
     ...notes.map(n => el('p', {className: 'muted', style: 'font-size:13.5px', textContent: n})),
     el('p', {className: 'muted', style: 'font-size:13.5px', textContent: 'A general starting point: stop each set with 1–3 reps left in reserve (RPE 7–9) and rest 60–120 s. Pick a weight you can control.'}),
     el('div', {className: 'row'},
-      el('button', {className: 'primary', textContent: 'Start session', style: 'min-height:52px', onclick: () => startRoutine(chosen.map(r => ({name: r.name, sets: setsPer})))}),
-      el('button', {className: 'ghost', textContent: 'Save as routine', onclick: () => myPlan.saveRoutine(chosen.map(r => ({name: r.name, sets: setsPer})), suggestName())}))))
-  $('shuffle').hidden = false
+      el('button', {className: 'primary', textContent: 'Start session', style: 'min-height:52px', onclick: () => startRoutine(routine())}),
+      el('button', {className: 'ghost', textContent: 'Save as routine', onclick: () => myPlan.saveRoutine(routine(), byAI ? ($('planAsk').value.trim().slice(0, 40) || 'AI session') : suggestName())}))))
 }
+
+// AI session: the model chooses exercises, order, sets and reps from a shortlist.
+$('planAI').onclick = async () => {
+  if (!prefs.gear.length) return toast('Pick at least one type of equipment')
+  if (!(await needModel('Building with AI'))) return
+  const minutes = +$('minutes').value, m = isCloud() ? {pool: 48, label: cloud.PROVIDERS[prefs.model].label} : ai.info()
+  const tired = Object.entries(recovery(sets, rows, Date.now())).filter(([, r]) => r.pct < 60).map(([k]) => k)
+  let request = $('planAsk').value.trim()
+  if (!request && prefs.muscles.length) request = 'Focus on ' + prefs.muscles.map(x => NAME[x].toLowerCase()).join(', ')
+  // keep the shortlist to muscles the request names when it names any, else everything
+  const wanted = ORDER.filter(k => new RegExp('\\b(' + [k, NAME[k], ...(SYN[k] || [])].join('|') + ')', 'i').test(request))
+  const gearRows = wanted.length ? rows.filter(r => wanted.includes(r.primaryMuscles[0])) : rows
+  const pool = shortlist(gearRows, {gear: prefs.gear, size: m.pool, avoid: tired, seed: Date.now() & 0xffff})
+  if (pool.length < 2) return toast('Not enough exercises for that with your equipment')
+  const {system, user} = planPrompt(request, pool, {minutes, avoid: tired})
+  const btn = $('planAI'); btn.disabled = true; $('planAINote').textContent = 'Thinking on this device…'
+  try {
+    const t0 = performance.now()
+    const text = isCloud() ? await cloud.ask(prefs.model, system, user, cloud.planSchema(pool.length))
+      : await ai.complete(ai.chat(system, user), planGrammar(pool.length, slots(minutes) + 1), 30 * (slots(minutes) + 1))
+    const items = parsePlan(text, pool, minutes)
+    renderPlan(items, [], {n: pool.length, by: m.label})
+    $('planAINote').textContent = `Done in ${Math.round((performance.now() - t0) / 1000)} s`
+    $('shuffle').hidden = true
+  } catch (e) {
+    $('planAINote').textContent = ''
+    toast(e.message + '. Try again or use Quick build.')
+  } finally { btn.disabled = false }
+}
+const SYN = {chest: ['pec', 'push'], shoulders: ['delt', 'shoulder', 'push', 'upper'], triceps: ['tricep', 'push', 'arm', 'upper'], biceps: ['bicep', 'curl', 'pull', 'arm', 'upper'],
+  lats: ['lat', 'back', 'pull', 'upper'], 'middle back': ['back', 'row', 'pull', 'upper'], 'lower back': ['back', 'lower'], forearms: ['grip', 'forearm', 'arm'], traps: ['trap', 'upper'],
+  quadriceps: ['quad', 'leg', 'squat', 'lower'], hamstrings: ['hamstring', 'leg', 'lower'], glutes: ['glute', 'butt', 'leg', 'lower'], calves: ['calf', 'calves', 'leg', 'lower'],
+  abdominals: ['abs', 'core'], adductors: ['adductor', 'inner thigh', 'leg'], abductors: ['abductor', 'outer thigh', 'leg']}
+
+// ---------- swap ----------
+function swap(row, onPick) {
+  const dlg = $('swapDlg'), options = swapOptions(row, rows, {gear: prefs.gear})
+  $('swapFrom').textContent = `Replacing ${row.name}. Same main muscle (${(NAME[row.primaryMuscles[0]] || '').toLowerCase()}), equipment you have first.`
+  $('swapWhy').value = ''; $('swapNote').textContent = ai.ready() || isCloud() ? '' : 'Pick one below, or type a reason and ask the on-device AI.'
+  const render = (aiPicks = []) => {
+    const order = [...aiPicks, ...options.filter(o => !aiPicks.includes(o))]
+    $('swapList').replaceChildren(...order.map(r => el('li', {className: aiPicks.includes(r) ? 'ai' : '', tabIndex: 0, role: 'button',
+      onclick: () => { dlg.close(); onPick(r); toast(`Swapped in ${r.name}`) },
+      onkeydown: e => { if (e.key === 'Enter') e.currentTarget.click() }},
+      r.image ? el('button', {className: 'thumb', type: 'button', 'aria-label': `Show how to do ${r.name}`, title: 'Show the movement',
+        onclick: e => {
+          e.stopPropagation()
+          const li = e.currentTarget.closest('li'), open = li.nextElementSibling?.classList.contains('zoom')
+          $('swapList').querySelectorAll('li.zoom').forEach(z => z.remove())
+          $('swapList').querySelectorAll('.thumb[aria-expanded=true]').forEach(t => t.setAttribute('aria-expanded', 'false'))
+          if (open) return
+          e.currentTarget.setAttribute('aria-expanded', 'true')
+          const z = el('li', {className: 'zoom'}, demo(r))
+          z.append(el('button', {className: 'primary', textContent: `Use ${r.name}`, onclick: () => li.click()}))
+          li.after(z); z.scrollIntoView({block: 'nearest', behavior: 'smooth'})
+        }}, el('img', {src: `web/img/${encodeURIComponent(r.image)}/1.webp`, alt: '', loading: 'lazy'}), el('span', {className: 'zoomicon', textContent: '⤢'}))
+        : el('span', {className: 'noimg'}),
+      el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
+        el('small', {className: 'muted', textContent: `${r.equipment === 'body only' ? 'bodyweight' : r.equipment} · ${r.level}${prefs.gear.includes(r.equipment) ? '' : ' · needs other equipment'}`})))))
+  }
+  render()
+  $('swapAsk').onclick = async e => {
+    e.preventDefault()
+    if (!options.length) return
+    if (!(await needModel('Swapping with AI'))) return
+    $('swapAsk').disabled = true; $('swapNote').textContent = 'Thinking on this device…'
+    try {
+      const {system, user} = swapPrompt($('swapWhy').value.trim(), row, options)
+      const picks = isCloud() ? (JSON.parse(await cloud.ask(prefs.model, system.replace('separated by commas', 'as JSON {"picks":[...]}'), user, cloud.swapSchema(options.length))).picks || []).map(i => options[i - 1]).filter((r, i, a) => r && a.indexOf(r) === i).slice(0, 3)
+        : parseSwap(await ai.complete(ai.chat(system, user), swapGrammar(options.length), 12), options)
+      render(picks); $('swapNote').textContent = picks.length ? 'AI picks are at the top. Tap one to swap.' : 'The model was unsure. Pick one below.'
+    } catch (err) { $('swapNote').textContent = 'AI failed: ' + err.message + '. Pick one below.' }
+    finally { $('swapAsk').disabled = false }
+  }
+  if (!options.length) $('swapList').replaceChildren(el('li', {textContent: 'No other exercises for this muscle in the catalog.'}))
+  dlg.showModal()
+}
+
 $('plan').onclick = () => { seed = 1; plan() }
 $('shuffle').onclick = () => { seed = (Date.now() & 0xffff) + 7; plan() }
 
@@ -555,7 +693,7 @@ $('restMinus').onclick = () => { restEnd -= 15000; renderRest() }
 function startRoutine(items) {
   const known = items.filter(i => lookup(i.name))
   if (!known.length) return toast('None of these exercises are in the catalog')
-  prefs.queue = known.map(i => ({name: i.name, sets: i.sets || 3, done: 0}))
+  prefs.queue = known.map(i => ({name: i.name, sets: i.sets || 3, reps: i.reps || null, done: 0}))
   savePrefs(); setCurrent(lookup(known[0].name)); renderQueue(); go('train')
 }
 function suggestName() {
@@ -568,10 +706,13 @@ function renderQueue() {
   $('queueCard').hidden = !prefs.queue.length
   $('queue').replaceChildren(...prefs.queue.map((q, i) => el('li', {className: current && q.name === current.name ? 'current' : ''},
     el('div', {style: 'min-width:0'}, el('b', {textContent: q.name}), el('br'),
-      el('span', {className: 'prog', textContent: `${q.done} of ${q.sets} sets`}),
+      el('span', {className: 'prog', textContent: `${q.done} of ${q.sets} sets${q.reps ? ` · ${q.reps} reps` : ''}`}),
       el('span', {className: 'dots'}, ...Array.from({length: q.sets}, (_, k) => el('i', {className: k < q.done ? 'on' : ''})))),
     el('div', {className: 'acts'},
       el('button', {className: 'ghost', textContent: 'Train', onclick: () => { prefs.queue.unshift(...prefs.queue.splice(i, 1)); setCurrent(lookup(q.name) || q); savePrefs(); renderQueue() }}),
+      el('button', {className: 'ghost', textContent: 'Swap', 'aria-label': 'Swap ' + q.name, onclick: () => { const r = lookup(q.name); if (r) swap(r, nr => {
+        const wasCurrent = current && current.name === q.name
+        prefs.queue[i] = {...q, name: nr.name}; savePrefs(); if (wasCurrent) setCurrent(nr); renderQueue() }) }}),
       el('button', {className: 'ghost danger', textContent: 'Remove', 'aria-label': 'Remove ' + q.name, onclick: () => { prefs.queue.splice(i, 1); savePrefs(); renderQueue() }})))))
 }
 $('queueClear').onclick = () => { prefs.queue = []; savePrefs(); renderQueue() }
@@ -768,4 +909,18 @@ const myPlan = initPlan({$, el, toast, rows, startRoutine, train: () => go('trai
 if (current) setCurrent(current); else { th.value = 0.25; cd.value = 0.9; syncSliders(); setMode(mode) }
 renderQueue()
 go(location.hash.slice(1))
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {})
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // The first visit isn't served by the worker, so it lacks the isolation headers that let the
+  // model use several threads. Reload once to pick them up, but only if the person hasn't started
+  // using the page yet; otherwise it applies on the next visit.
+  let touched = false
+  for (const ev of ['pointerdown', 'keydown', 'input']) addEventListener(ev, () => { touched = true }, {once: true, capture: true})
+  const reloadOnce = () => {
+    if (crossOriginIsolated || touched || sessionStorage.getItem('repwave.isolated')) return
+    sessionStorage.setItem('repwave.isolated', '1'); location.reload()
+  }
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    if (navigator.serviceWorker.controller) reloadOnce()
+    else navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, {once: true})
+  }).catch(() => {})
+}

@@ -18,7 +18,15 @@ index.html is a browser version for people who don't use the phone or watch apps
 - **Log**: history, weekly stats, a 14-day volume chart, estimated one-rep maxes and an **estimated muscle recovery** view. Recovery adds fatigue for each set's primary (and half for secondary) muscles, weighted by RPE, and it fades over 48–72 h. It is a heuristic, not a medical measure. **Share a workout** copies or shares a text summary, saves a .tcx file, or **uploads straight to Strava** as Weight Training. With the site's shared Strava app configured (Server/README.md: a stateless token relay plus Strava's app review), anyone connects with one tap; otherwise people can connect their own free Strava API app (strava.com/settings/api, callback domain = the site's host). Its Client ID, secret and tokens stay in your browser, are left out of backups and are removed by Disconnect or Delete everything.
 - **Your data**: there are no accounts, servers or analytics. Everything is in this browser's localStorage, using the `repwave` key shared with simulator.html plus `repwave.web` and `repwave.plan`. **Save backup** hands a JSON file to the system share sheet (iCloud Drive, Google Drive, Files, email) or a save dialog on desktop. **Restore backup** and **Delete everything** are on the same card, and the app warns when there is data but no backup in the last 7 days.
 
-Data/build.py writes web/data.js. Run `node Tests/web.mjs` and `node Tests/strava.mjs` to check the JavaScript search against the C++ fixture cases, plus the recovery and Strava export logic.
+### AI sessions and swaps
+
+- **Build with AI**: describe the session ("upper body, go easy on my shoulders"). The model picks the exercises, order, sets and reps from a shortlist of catalog exercises that fit your equipment; recovering muscles are flagged to it. Code only checks the answer (real exercises, sensible reps, fits your time).
+- **Swap**: on any planned or queued exercise. Pick from same-muscle alternatives (tap a thumbnail to see the movement), or give a reason and let the AI rank them.
+- **Models**: Standard (Qwen2.5 0.5B, 491 MB) or Large (Qwen2.5 1.5B, 1.1 GB) run in the browser via wllama, multi-threaded once the service worker adds cross-origin isolation headers. Or use Claude or GPT with your own API key (kept in this browser, excluded from backups; only the request and numbered list are sent).
+- **iPhone (Coach tab)**: Apple Intelligence when available (iOS 26, iPhone 15 Pro and later), Qwen Standard / Large / XL (Qwen3 4B, 2.5 GB, offered on 6 GB+ iPhones), or Claude / GPT with a Keychain-stored key. Plans can be sent to the watch library.
+All models answer through a grammar or JSON schema of catalog numbers, so they can't invent exercises.
+
+Data/build.py writes web/data.js. Run `node Tests/web.mjs`, `node Tests/strava.mjs` and `node Tests/ai-plan.mjs` to check the JavaScript search against the C++ fixture cases, plus the recovery and Strava export logic.
 
 All three browser pages share web/theme.css (dark telemetry theme, system fonts only, no CDN).
 
