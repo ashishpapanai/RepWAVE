@@ -135,6 +135,12 @@ struct CoachScreen: View {
                     .onDelete { plan.remove(atOffsets: $0) }
                     .onMove { plan.move(fromOffsets: $0, toOffset: $1) }
                     Button { adding = true } label: { Label("Add exercise", systemImage: "plus.circle.fill") }
+                    NavigationLink {
+                        TrainScreen(plan: plan.map { item in
+                            PlanStep(exercise: item.lift.name, cue: item.lift.cue, kg: (suggestion(item)?.kg).flatMap { $0 } ?? 0, sets: item.sets,
+                                     rest: item.rest, warmup: item.warmup, group: item.group)
+                        })
+                    } label: { Label("Start session", systemImage: "play.circle.fill").bold() }
                     Button {
                         library.startSessionOnWatch(plan.map { item in
                             PlanStep(exercise: item.lift.name, cue: item.lift.cue, kg: (suggestion(item)?.kg).flatMap { $0 } ?? 0, sets: item.sets,

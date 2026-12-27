@@ -191,11 +191,12 @@ struct Creator: View {
                 }
                 ForEach(library.exercises) { exercise in
                     HStack {
-                        VStack(alignment: .leading) {
-                            Text(exercise.name).bold()
-                            if !exercise.cue.isEmpty { Text(exercise.cue).font(.subheadline) }
+                        NavigationLink { TrainScreen(exercise: exercise) } label: {
+                            VStack(alignment: .leading) {
+                                Text(exercise.name).bold()
+                                if !exercise.cue.isEmpty { Text(exercise.cue).font(.subheadline) }
+                            }
                         }
-                        Spacer()
                         StartOnWatchButton(exercise: exercise)
                     }
                 }

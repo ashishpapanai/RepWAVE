@@ -42,3 +42,43 @@ enum Progress {
     /// Warm-up weights: about 50%, then 70% (then 85%) of the working weight, to 2.5 kg.
     static func warmKg(_ kg: Double, _ n: Int) -> Double { kg > 0 ? (kg * [0.5, 0.7, 0.85][min(n, 2)] / 2.5).rounded() * 2.5 : 0 }
 }
+
+/// A planned session's order: warm-ups, then working sets, supersets alternating set by set
+/// (same rule as web/progress.js nextIndex and the watch's SessionRunner).
+struct SessionQueue {
+    let plan: [PlanStep]
+    private(set) var index = 0
+    private(set) var done: [Int]
+    private(set) var warm: [Int]
+    init(_ plan: [PlanStep]) { self.plan = plan; done = Array(repeating: 0, count: plan.count); warm = done }
+
+    var step: PlanStep { plan[index] }
+    func sets(_ k: Int) -> Int { max(1, plan[k].sets) }
+    func left(_ k: Int) -> Bool { done[k] < sets(k) || warm[k] < (plan[k].warmup ?? 0) }
+    var warming: Bool { warm[index] < (step.warmup ?? 0) }
+    var kg: Double { warming ? Progress.warmKg(step.kg, warm[index]) : step.kg }
+    var label: String {
+        (step.group != nil ? "Superset · " : "") + (warming ? "Warm-up \(warm[index] + 1) of \(step.warmup ?? 0)"
+            : "Exercise \(index + 1) of \(plan.count) · set \(min(done[index] + 1, sets(index))) of \(sets(index))")
+    }
+
+    /// Records the set just saved and moves on. Returns the rest before the next set, whether the
+    /// exercise changes, or nil when the session is over.
+    mutating func saved(usualRest: Int) -> (rest: Int, changed: Bool)? {
+        let i = index, wasWarm = warming
+        if wasWarm { warm[i] += 1 } else { done[i] += 1 }
+        var next: Int?
+        if wasWarm && left(i) { next = i }
+        else if let g = plan[i].group {
+            let mates = plan.indices.filter { plan[$0].group == g }
+            next = (mates.filter { $0 > i } + mates.filter { $0 <= i }).first(where: left)
+        }
+        if next == nil { next = left(i) ? i : plan.indices.first(where: left) }
+        guard let k = next else { return nil }
+        let rest = plan[i].rest ?? usualRest
+        index = k
+        if k == i { return (wasWarm ? min(rest, 60) : rest, false) }
+        let superset = plan[i].group != nil && plan[k].group == plan[i].group
+        return (superset ? 15 : max(rest, 90), true)
+    }
+}
