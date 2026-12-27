@@ -14,7 +14,11 @@ enum Planner {
         var lift: Lift
         var sets: Int
         var reps: Int
-        static func == (a: Item, b: Item) -> Bool { a.id == b.id && a.lift.name == b.lift.name }
+        /// Rest after each set (seconds, nil = usual), warm-up sets before it, and superset group.
+        var rest: Int? = nil
+        var warmup = 0
+        var group: Int? = nil
+        static func == (a: Item, b: Item) -> Bool { a.id == b.id && a.lift.name == b.lift.name && a.rest == b.rest && a.warmup == b.warmup && a.group == b.group }
     }
 
     static func slots(_ minutes: Int) -> Int { [20: 3, 30: 4, 45: 5, 60: 6][minutes] ?? max(2, min(8, minutes / 8)) }

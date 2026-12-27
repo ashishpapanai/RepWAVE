@@ -1,0 +1,8 @@
+{
+  "name": "repwave-widget",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RepWave home screen widget: readiness, streak and this week.",
+  "main": "index.js",
+  "capacitor": {"android": {"src": "android"}}
+}

@@ -87,6 +87,8 @@ struct OutsideWorkout {
     @Published private(set) var readiness: HeartReadiness?
     @Published private(set) var sleep: SleepReadiness?
     @Published private(set) var outside: [OutsideWorkout] = []
+    /// Body weight from Apple Health (last 120 days), oldest first, plus any typed in here.
+    @Published private(set) var weights: [(date: Date, kg: Double)] = []
     /// Combined effect on the Home readiness score.
     var factor: Double { max(0.6, (readiness?.factor ?? 1) * (sleep?.factor ?? 1)) }
     @Published private(set) var asked = UserDefaults.standard.bool(forKey: "heartAsked")
@@ -95,7 +97,7 @@ struct OutsideWorkout {
 
     func connect() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        try? await store.requestAuthorization(toShare: [], read: [hrvType, rhrType, HKCategoryType(.sleepAnalysis), .workoutType()])
+        try? await store.requestAuthorization(toShare: [], read: [hrvType, rhrType, HKCategoryType(.sleepAnalysis), .workoutType(), HKQuantityType(.bodyMass)])
         UserDefaults.standard.set(true, forKey: "heartAsked"); asked = true
         await refresh()
     }
@@ -106,9 +108,37 @@ struct OutsideWorkout {
         async let rhr = daily(rhrType, HKUnit.count().unitDivided(by: .minute()))
         async let nights = sleepNights()
         async let others = workouts()
+        async let mass = bodyMass()
         readiness = HeartReadiness.from(hrv: await hrv, rhr: await rhr)
         sleep = SleepReadiness.from(await nights)
         outside = await others
+        weights = await mass
+        // Keep the smart-weight profile on your current body weight.
+        if let last = weights.last, Date.now.timeIntervalSince(last.date) < 60 * 86400,
+           let data = UserDefaults.standard.data(forKey: "weightProfile"), var p = try? JSONDecoder().decode(WeightProfile.self, from: data),
+           abs(p.bodyweight - last.kg) >= 0.5 {
+            p.bodyweight = (last.kg * 10).rounded() / 10
+            if let d = try? JSONEncoder().encode(p) { UserDefaults.standard.set(d, forKey: "weightProfile") }
+        }
+    }
+
+    private func bodyMass() async -> [(date: Date, kg: Double)] {
+        let start = Calendar.current.date(byAdding: .day, value: -120, to: .now)!
+        let q = HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(.bodyMass), predicate: HKQuery.predicateForSamples(withStart: start, end: nil))],
+                                        sortDescriptors: [SortDescriptor(\.startDate)])
+        let health = ((try? await q.result(for: store)) ?? []).map { (date: $0.startDate, kg: $0.quantity.doubleValue(for: .gramUnit(with: .kilo))) }
+        return (health + Heart.typed).sorted { $0.date < $1.date }
+    }
+
+    /// Weights typed into RepWave (for people without a smart scale), saved in this app.
+    static var typed: [(date: Date, kg: Double)] {
+        (UserDefaults.standard.array(forKey: "typedWeights") as? [[Double]] ?? []).map { (Date(timeIntervalSince1970: $0[0]), $0[1]) }
+    }
+    func addWeight(_ kg: Double) {
+        var list = UserDefaults.standard.array(forKey: "typedWeights") as? [[Double]] ?? []
+        list.append([Date.now.timeIntervalSince1970, kg])
+        UserDefaults.standard.set(Array(list.suffix(400)), forKey: "typedWeights")
+        weights = (weights.filter { w in !Heart.typed.contains { $0.date == w.date } } + Heart.typed).sorted { $0.date < $1.date }
     }
 
     /// Asleep hours per night, keyed by the day the night ends. Overlapping sources (watch + phone)

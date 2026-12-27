@@ -14,8 +14,10 @@ struct WorkoutSession: Identifiable {
     var start: Date { sets.first!.timestamp }
     var end: Date { sets.last!.timestamp.addingTimeInterval(120) }
     var minutes: Int { max(1, Int(end.timeIntervalSince(start) / 60)) }
-    var reps: Int { sets.reduce(0) { $0 + $1.reps } }
-    var volume: Int { Int(sets.reduce(0) { $0 + $1.weight_kg * Double($1.reps) }.rounded()) }
+    /// Working sets: warm-ups are listed but don't count toward totals.
+    var work: [Entry] { sets.filter { $0.warmup != true } }
+    var reps: Int { work.reduce(0) { $0 + $1.reps } }
+    var volume: Int { Int(work.reduce(0) { $0 + $1.weight_kg * Double($1.reps) }.rounded()) }
 
     static func group(_ entries: [Entry]) -> [WorkoutSession] {
         let cal = Calendar.current
@@ -28,7 +30,7 @@ struct WorkoutSession: Identifiable {
     static func week(_ entries: [Entry], now: Date = .now) -> (sessions: Int, sets: Int, volume: Int) {
         let cal = Calendar.current
         guard let w = cal.dateInterval(of: .weekOfYear, for: now) else { return (0, 0, 0) }
-        let list = entries.filter { w.contains($0.timestamp) }
+        let list = entries.filter { w.contains($0.timestamp) && $0.warmup != true }
         return (Set(list.map { cal.startOfDay(for: $0.timestamp) }).count, list.count,
                 Int(list.reduce(0) { $0 + $1.weight_kg * Double($1.reps) }.rounded()))
     }
@@ -36,7 +38,7 @@ struct WorkoutSession: Identifiable {
     /// How hard each muscle worked, 0...1 (1 = the most-worked one). Main muscles count fully, helpers half.
     var muscleLoad: [String: Double] {
         var load: [String: Double] = [:]
-        for s in sets {
+        for s in work {
             guard let lift = Lift.lookup(s.exercise) ?? Lift.find(s.exercise) else { continue }
             lift.primaryMuscles.forEach { load[$0, default: 0] += 1 }
             lift.secondaryMuscles.forEach { load[$0, default: 0] += 0.5 }
@@ -49,6 +51,7 @@ struct WorkoutSession: Identifiable {
     var summary: String {
         let date = start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
         let lines = exercises.map { e -> String in
+            let e = (name: e.name, sets: e.sets.filter { $0.warmup != true })
             let kg = Array(Set(e.sets.map(\.weight_kg).filter { $0 > 0 })).sorted().map { $0.formatted() }
             return "\(e.name): \(e.sets.count) × \(e.sets.map { String($0.reps) }.joined(separator: "/")) reps" + (kg.isEmpty ? "" : " @ " + kg.joined(separator: "/") + " kg")
         }
@@ -56,7 +59,7 @@ struct WorkoutSession: Identifiable {
             let n = max(1, Int((v * 5).rounded()))
             return BodyFigure.label(m).padding(toLength: 11, withPad: " ", startingAt: 0) + " " + String(repeating: "●", count: n) + String(repeating: "○", count: 5 - n)
         }
-        var text = "Strength workout · \(date)\n" + lines.joined(separator: "\n") + "\n\(sets.count) sets"
+        var text = "Strength workout · \(date)\n" + lines.joined(separator: "\n") + "\n\(work.count) sets"
         if volume > 0 { text += " · \(volume.formatted()) kg total volume" }
         if !chart.isEmpty { text += "\n\nMuscles worked\n" + chart.joined(separator: "\n") }
         return text + "\nTracked with RepWave"

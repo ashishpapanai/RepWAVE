@@ -1163,6 +1163,9 @@ function renderHome() {
   $('hSets').textContent = wk.sets
   const kg = wk.volume
   $('hVol').textContent = kg >= 10000 ? (kg / 1000).toFixed(1) + 'k' : Math.round(kg)
+  // Android home screen widget (native app only).
+  try { window.Capacitor?.Plugins?.RepWaveWidget?.update({readiness: pct, streak, weekSessions: wk.sessions, weekSets: wk.sets,
+    focus: ready.length ? 'Ready: ' + list(ready) : 'Most muscles are recovering'}) } catch {}
   const last = sets.reduce((a, s) => !a || s.timestamp > a.timestamp ? s : a, null)
   $('hLast').textContent = last ? `Last set: ${last.exercise}, ${last.reps} reps · ${fmtDate(last.timestamp)}` : ''
 }

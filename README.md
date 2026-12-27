@@ -22,6 +22,15 @@ index.html is the landing page and app.html the browser version for people who d
 
 Download `repwave.apk` from the website's Home page (or the [android release](https://github.com/ashishpapanai/RepWAVE/releases/tag/android)) and open it; allow installing from your browser when asked. The app is a Capacitor shell around the live site, so web updates reach it without a new APK. `.github/workflows/android.yml` rebuilds and re-signs it when `Android/` changes; each build has a higher version code and the same signing key, so it installs over the previous one and keeps your data. The signing key lives in the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, with a local backup that must not be lost (losing it means users must uninstall to update).
 
+### Progress and session tools
+
+- **Personal bests**: a cheer when a set beats your heaviest weight, estimated 1RM, or reps at a weight. Tap an exercise in the Log for a chart of your best set per workout, all-time bests and recent workouts.
+- **Plans**: rest time per exercise, two warm-up sets (about 50% and 70%, kept out of volume, bests and recovery), and supersets that alternate set by set. A whole session runs hands-free on the phone or Apple Watch.
+- **Barbell plates** per side for the suggested weight.
+- **Body weight** from Apple Health, Health Connect or typed in, with a 30-day trend; it keeps suggested weights current.
+- **Backup**: the web app exports a file; the iPhone saves a backup to Files or iCloud Drive and restores it without duplicates.
+- **Widgets**: an Android home screen widget and a Wear OS complication (readiness, streak, this week). The iPhone widget and Apple Watch complication are built with `WIDGETS=1 bash Apple/install.sh`; they need an App Group, which a free Apple account can't sign.
+
 ### Watches
 
 Both phone apps work the same way with a watch. Tap **Start on watch** on the phone (on Android it's on Train; on iPhone it's on Exercises, Coach plan rows and catalog details). RepWave opens on the watch and starts the set. While you lift, the phone shows a live banner with reps and heart rate, and the saved sets land in the phone's log.

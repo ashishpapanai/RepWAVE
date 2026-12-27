@@ -1,4 +1,6 @@
 import SwiftUI
+import Charts
+import UniformTypeIdentifiers
 
 @main
 struct RepwavePhone: App {
@@ -215,7 +217,12 @@ struct Creator: View {
 struct History: View {
     @EnvironmentObject private var library: Library
     @ObservedObject private var strava = Strava.shared
+    @ObservedObject private var heart = Heart.shared
     @State private var exportURL: URL?
+    @State private var newWeight = ""
+    @State private var backingUp = false
+    @State private var restoring = false
+    @State private var note = ""
 
     var body: some View {
         List {
@@ -226,6 +233,41 @@ struct History: View {
                 NavigationLink { SessionDetail(day: w.day) } label: { SessionRow(w: w) }
             }
             Section {
+                if let last = heart.weights.last {
+                    let old = heart.weights.first { $0.date >= .now.addingTimeInterval(-30 * 86400) }
+                    LabeledContent("\(last.kg.formatted(.number.precision(.fractionLength(1)))) kg",
+                                   value: old.map { o in o.date == last.date ? last.date.formatted(.dateTime.day().month()) : String(format: "%+.1f kg in 30 days", last.kg - o.kg) } ?? "")
+                    if heart.weights.count > 1 {
+                        Chart(heart.weights.suffix(90), id: \.date) { LineMark(x: .value("Day", $0.date), y: .value("kg", $0.kg)) }
+                            .foregroundStyle(.pink).chartYScale(domain: .automatic(includesZero: false)).frame(height: 70)
+                    }
+                }
+                HStack {
+                    TextField("Today's weight, kg", text: $newWeight).keyboardType(.decimalPad)
+                    Button("Add") {
+                        if let kg = Double(newWeight.replacingOccurrences(of: ",", with: ".")), kg > 20, kg < 400 { heart.addWeight(kg); newWeight = ""; hideKeyboard() }
+                    }.disabled(newWeight.isEmpty)
+                }
+            } header: { Text("Body weight") } footer: { Text("Also read from Apple Health (smart scales). Keeps suggested weights right.") }
+            if !library.entries.isEmpty {
+                Section("Progress") {
+                    let names = Array(Set(library.entries.filter { $0.warmup != true }.map(\.exercise))).sorted()
+                    ForEach(names, id: \.self) { n in
+                        NavigationLink { ExerciseHistory(name: n) } label: {
+                            let b = library.entries.filter { $0.exercise == n && $0.warmup != true }.max { Progress.e1rm($0) < Progress.e1rm($1) }
+                            LabeledContent(n, value: b.map { $0.weight_kg > 0 ? "\(Int(Progress.e1rm($0).rounded())) kg 1RM" : "\($0.reps) reps" } ?? "")
+                        }
+                    }
+                }
+            }
+            Section {
+                Button { backingUp = true } label: { Label("Back up to Files or iCloud Drive", systemImage: "icloud.and.arrow.up") }
+                Button { restoring = true } label: { Label("Restore from a backup", systemImage: "icloud.and.arrow.down") }
+                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.secondary) }
+            } header: { Text("Backup") } footer: {
+                Text("Your log lives only on this iPhone and watch. Save a backup to iCloud Drive to move it to a new phone; restoring adds sets without duplicating.")
+            }
+            Section {
                 NavigationLink { StravaSettings() } label: {
                     LabeledContent("Strava", value: strava.connected ? (strava.athlete ?? "Connected") : "Not connected")
                 }
@@ -233,6 +275,15 @@ struct History: View {
             } footer: { Text(library.status) }
         }
         .navigationTitle("Log")
+        .fileExporter(isPresented: $backingUp, document: Backup(entries: library.entries, exercises: library.exercises),
+                      contentType: .json, defaultFilename: "RepWave backup \(Date.now.formatted(.iso8601.year().month().day()))") { r in
+            note = (try? r.get()) != nil ? "Backup saved." : "Backup wasn't saved."
+        }
+        .fileImporter(isPresented: $restoring, allowedContentTypes: [.json]) { r in
+            guard let url = try? r.get(), url.startAccessingSecurityScopedResource() else { note = "Couldn't open that file."; return }
+            defer { url.stopAccessingSecurityScopedResource() }
+            do { note = "Restored \(try library.restore(Data(contentsOf: url))) sets." } catch { note = "That isn't a RepWave backup." }
+        }
         .task(id: library.entries.count) {
             guard !library.entries.isEmpty else { return }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("repwave-sets.csv")
@@ -242,6 +293,19 @@ struct History: View {
     }
 }
 
+/// The whole log as one JSON file (sets and watch exercises).
+struct Backup: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    let data: Data
+    init(entries: [Entry], exercises: [Exercise]) {
+        let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        data = (try? e.encode(BackupFile(app: "RepWave", version: 1, entries: entries, exercises: exercises))) ?? Data()
+    }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+struct BackupFile: Codable { let app: String; let version: Int; let entries: [Entry]; let exercises: [Exercise] }
+
 struct SessionRow: View {
     let w: WorkoutSession
     var body: some View {
@@ -250,7 +314,7 @@ struct SessionRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(w.start.formatted(.dateTime.weekday(.wide).day().month())).font(.headline)
                 Text(w.exercises.map(\.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                Text("\(w.minutes) min · \(w.sets.count) sets" + (w.volume > 0 ? " · \(w.volume.formatted()) kg" : ""))
+                Text("\(w.minutes) min · \(w.work.count) sets" + (w.volume > 0 ? " · \(w.volume.formatted()) kg" : ""))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 2)
@@ -285,21 +349,27 @@ struct SessionDetail: View {
                         }.frame(maxWidth: .infinity)
                     }
                     HStack {
-                        tile("\(w.minutes) min", "time"); tile("\(w.sets.count)", "sets")
+                        tile("\(w.minutes) min", "time"); tile("\(w.work.count)", "sets")
                         tile("\(w.reps)", "reps"); tile(w.volume > 0 ? "\(w.volume.formatted())" : "–", "kg")
                     }
                 }
                 ForEach(w.exercises, id: \.name) { e in
-                    Section(e.name) {
+                    Section {
                         ForEach(Array(e.sets.enumerated()), id: \.element.id) { i, s in
                             HStack {
-                                Text("\(i + 1)").font(.caption.bold()).frame(width: 22, height: 22).background(Color(.tertiarySystemFill), in: Circle())
+                                let n = s.warmup == true ? "W" : "\(i + 1 - e.sets.prefix(i).filter { $0.warmup == true }.count)"
+                                Text(n).font(.caption.bold()).frame(width: 22, height: 22).background(Color(.tertiarySystemFill), in: Circle())
+                                    .opacity(s.warmup == true ? 0.6 : 1)
                                 Text(s.weight_kg > 0 ? "\(s.reps) × \(s.weight_kg.formatted()) kg" : "\(s.reps) reps").monospacedDigit()
                                 Spacer()
                                 Text("RPE \(s.rpe.formatted())").font(.caption).foregroundStyle(.secondary)
                                 if let avg = s.hr_avg { Label("\(Int(avg))", systemImage: "heart.fill").font(.caption).foregroundStyle(.red) }
                             }
                             .swipeActions { Button("Delete", role: .destructive) { library.delete(s) } }
+                        }
+                    } header: {
+                        NavigationLink { ExerciseHistory(name: e.name) } label: {
+                            HStack { Text(e.name); Image(systemName: "chart.xyaxis.line") }
                         }
                     }
                 }
@@ -357,7 +427,7 @@ struct ShareCard: View {
                 Text("Strength workout").font(.system(size: 44, weight: .heavy))
             }
             Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                GridRow { tile("\(w.minutes) min", "TIME"); tile("\(w.sets.count)", "SETS") }
+                GridRow { tile("\(w.minutes) min", "TIME"); tile("\(w.work.count)", "SETS") }
                 GridRow { tile("\(w.reps)", "REPS"); tile(w.volume > 0 ? "\(w.volume.formatted()) kg" : "–", "VOLUME") }
             }
             if !load.isEmpty {

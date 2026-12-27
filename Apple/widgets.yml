@@ -1,0 +1,61 @@
+# Adds the Home Screen / Lock Screen widget and the watch face complication.
+# They need an App Group, which a free Apple account can't sign. With a paid developer account:
+#   WIDGETS=1 bash Apple/install.sh
+include: [project.yml]
+targets:
+  Repwave:
+    dependencies:
+      - target: RepwaveWidget
+        embed: true
+    entitlements:
+      properties:
+        com.apple.security.application-groups: [group.$(APP_PREFIX)]
+  RepwaveWatch:
+    dependencies:
+      - target: RepwaveWatchWidget
+        embed: true
+    entitlements:
+      properties:
+        com.apple.security.application-groups: [group.$(APP_PREFIX)]
+  RepwaveWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - path: Shared/WidgetData.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_PREFIX).widget
+        INFOPLIST_KEY_CFBundleDisplayName: RepWave
+        SKIP_INSTALL: YES
+    info:
+      path: Widget/Info-iOS.plist
+      properties:
+        RepWaveAppPrefix: $(APP_PREFIX)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_PREFIX)]
+  RepwaveWatchWidget:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - Widget
+      - path: Shared/WidgetData.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_PREFIX).watchkitapp.widget
+        INFOPLIST_KEY_CFBundleDisplayName: RepWave
+        SKIP_INSTALL: YES
+    info:
+      path: Widget/Info-watchOS.plist
+      properties:
+        RepWaveAppPrefix: $(APP_PREFIX)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/WatchWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_PREFIX)]

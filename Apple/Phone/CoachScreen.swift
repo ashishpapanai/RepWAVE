@@ -119,8 +119,14 @@ struct CoachScreen: View {
                                 Text(item.lift.name).bold()
                                 Text(detail(item)).font(.subheadline).foregroundStyle(.secondary)
                                 if let w = suggestion(item) { Text(w.why).font(.caption).foregroundStyle(.tertiary) }
+                                let tags = [item.warmup > 0 ? "\(item.warmup) warm-ups" : nil, item.rest.map { "rest \($0) s" }, item.group != nil ? "superset" : nil].compactMap { $0 }
+                                if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.caption.weight(.semibold)).foregroundStyle(.pink) }
+                                if item.lift.equipment == "barbell", let kg = suggestion(item)?.kg.flatMap({ $0 }), kg > 20 {
+                                    Text("Each side: " + Progress.plates(kg).map { $0.formatted() }.joined(separator: " + ") + " kg").font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                             Spacer()
+                            options(item)
                             Button("Swap") { swapping = item }.buttonStyle(.borderless)
                             StartOnWatchButton(exercise: Exercise(name: item.lift.name, cue: detail(item, short: true) + " · " + item.lift.cue),
                                                kg: (suggestion(item)?.kg).flatMap { $0 } ?? 0)
@@ -131,7 +137,8 @@ struct CoachScreen: View {
                     Button { adding = true } label: { Label("Add exercise", systemImage: "plus.circle.fill") }
                     Button {
                         library.startSessionOnWatch(plan.map { item in
-                            PlanStep(exercise: item.lift.name, cue: item.lift.cue, kg: (suggestion(item)?.kg).flatMap { $0 } ?? 0, sets: item.sets)
+                            PlanStep(exercise: item.lift.name, cue: item.lift.cue, kg: (suggestion(item)?.kg).flatMap { $0 } ?? 0, sets: item.sets,
+                                     rest: item.rest, warmup: item.warmup, group: item.group)
                         })
                     } label: { Label("Start session on Apple Watch", systemImage: "applewatch.radiowaves.left.and.right") }
                     Button("Add all to watch") {
@@ -169,6 +176,26 @@ struct CoachScreen: View {
     }
 
     private var model: String { engine == .claude ? claudeModel : gptModel }
+
+    /// Rest, warm-up and superset for one planned exercise.
+    private func options(_ item: Planner.Item) -> some View {
+        let i = plan.firstIndex { $0.id == item.id } ?? 0
+        let paired = i + 1 < plan.count && item.group != nil && plan[i + 1].group == item.group
+        return Menu {
+            Picker("Rest", selection: Binding(get: { item.rest ?? 0 }, set: { v in plan[i].rest = v == 0 ? nil : v })) {
+                Text("Usual rest").tag(0)
+                ForEach([45, 60, 90, 120, 180], id: \.self) { Text($0 < 60 ? "\($0) s" : $0 % 60 == 0 ? "\($0 / 60) min" : "\($0) s").tag($0) }
+            }
+            Toggle("2 warm-up sets", isOn: Binding(get: { item.warmup > 0 }, set: { plan[i].warmup = $0 ? 2 : 0 }))
+            if i + 1 < plan.count {
+                Toggle("Superset with next", isOn: Binding(get: { paired }, set: { on in
+                    if on { let g = item.group ?? plan[i + 1].group ?? Int.random(in: 1...1_000_000); plan[i].group = g; plan[i + 1].group = g }
+                    else { plan[i + 1].group = nil; if !plan.indices.contains(where: { $0 != i && plan[$0].group == item.group }) { plan[i].group = nil } }
+                }))
+            }
+        } label: { Image(systemName: "slider.horizontal.3") }
+        .buttonStyle(.borderless).accessibilityLabel("Options for \(item.lift.name)")
+    }
 
     private func chip(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(label, action: action)

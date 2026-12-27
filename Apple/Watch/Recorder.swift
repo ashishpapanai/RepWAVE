@@ -96,8 +96,10 @@ final class Recorder: NSObject, ObservableObject {
         phase = .review
     }
 
-    func save(to library: Library, exercise: String, kg: Double, effort: Double) {
+    func save(to library: Library, exercise: String, kg: Double, effort: Double, warmup: Bool = false) {
         var entry = Entry(id: setID, timestamp: startDate, exercise: exercise, reps: reps, weight_kg: kg, rpe: effort)
+        if warmup { entry.warmup = true }
+        let best = Progress.newBest(library.entries, entry)
         if let hr = MainActor.assumeIsolated({ Workout.shared.setHeartRate() }) { entry.hr_avg = hr.avg; entry.hr_max = hr.max }
         do {
             let url = URL.documentsDirectory.appendingPathComponent("motion-\(setID).csv")
@@ -108,7 +110,11 @@ final class Recorder: NSObject, ObservableObject {
             try library.store(entry)
             Task { @MainActor in Workout.shared.savedSet() }
             samples = ""
-            message = "Saved \(reps) reps"
+            message = best.map { "🏆 New best · \($0)" } ?? "Saved \(reps) reps"
+            if best != nil {
+                WKInterfaceDevice.current().play(.success)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { WKInterfaceDevice.current().play(.notification) }
+            }
             phase = .ready
         } catch { message = error.localizedDescription }
     }

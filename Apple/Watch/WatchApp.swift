@@ -106,14 +106,19 @@ struct SetScreen: View {
     private let start: StartRequest?
     /// Part of a session from the phone: which exercise this is, how many sets, and what's next.
     private let step: SessionStep?
-    private let onExerciseDone: (() -> Void)?
-    @State private var setsDone = 0
-    init(exercise: Exercise, preview: String? = nil, start: StartRequest? = nil, step: SessionStep? = nil, onExerciseDone: (() -> Void)? = nil) {
+    /// Session: called after each saved set (true = it was a warm-up); says what comes next.
+    private let onSaved: ((Bool) -> SessionNext)?
+    /// Session: switch to the next exercise (after the rest).
+    private let onAdvance: (() -> Void)?
+    @State private var pending: SessionNext?
+    init(exercise: Exercise, preview: String? = nil, start: StartRequest? = nil, step: SessionStep? = nil,
+         onSaved: ((Bool) -> SessionNext)? = nil, onAdvance: (() -> Void)? = nil) {
         self.exercise = exercise
         self.preview = preview
         self.start = start
         self.step = step
-        self.onExerciseDone = onExerciseDone
+        self.onSaved = onSaved
+        self.onAdvance = onAdvance
         let match = Lift.find(exercise.name)
         lift = match
         _threshold = State(initialValue: match?.threshold ?? 0.4)
@@ -123,8 +128,7 @@ struct SetScreen: View {
         ScrollView {
             VStack(spacing: 10) {
                 if let step {
-                    Text("Exercise \(step.index + 1) of \(step.count) · set \(min(setsDone + 1, step.sets)) of \(step.sets)")
-                        .font(.caption2.weight(.semibold)).foregroundStyle(.pink)
+                    Text(step.label).font(.caption2.weight(.semibold)).foregroundStyle(.pink).multilineTextAlignment(.center)
                 }
                 if !recorder.message.isEmpty {
                     Text(recorder.message).font(.footnote).multilineTextAlignment(.center)
@@ -230,7 +234,7 @@ struct SetScreen: View {
                 Text(String(format: "%d:%02d", left / 60, left % 60)).monospacedDigit()
             }
             .gaugeStyle(.accessoryCircularCapacity).tint(.green).scaleEffect(1.5).frame(height: 84)
-            Text(exerciseFinished ? (step?.next.map { "Next: \($0)" } ?? "Last set done") : "Next set starts by itself")
+            Text({ if case .other(_, let name)? = pending { return "Next: \(name)" }; return "Next set starts by itself" }())
                 .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button { self.rest = nil; next() } label: { Label("Start now", systemImage: "play.fill").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent).tint(.green)
@@ -244,11 +248,9 @@ struct SetScreen: View {
         library.sendLive(LiveSet(exercise: exercise.name, reps: recorder.reps, phase: phase, bpm: Workout.shared.bpm))
     }
 
-    private var exerciseFinished: Bool { step.map { setsDone >= $0.sets } ?? false }
-
-    /// After rest: the next set, or (in a session) the next exercise once this one's sets are done.
+    /// After rest: the next set here, or (in a session) the next exercise.
     private func next() {
-        if exerciseFinished { onExerciseDone?() } else { begin() }
+        if case .other? = pending { pending = nil; onAdvance?() } else { pending = nil; begin() }
     }
 
     private func begin() {
@@ -258,13 +260,17 @@ struct SetScreen: View {
     private func save(resting: Bool) {
         autoSave = 0
         let sensed = recorder.message.hasPrefix("Set done") || recorder.message.isEmpty
-        recorder.save(to: library, exercise: exercise.name, kg: kg, effort: rpe)
+        recorder.save(to: library, exercise: exercise.name, kg: kg, effort: rpe, warmup: step?.warmup ?? false)
         guard recorder.phase == .ready else { return }
-        WKInterfaceDevice.current().play(.success)
-        setsDone += 1
-        // Last set of the last exercise: no rest, the session is over.
-        if exerciseFinished && step?.next == nil { onExerciseDone?(); return }
-        if resting && (sensed || step != nil) { rest = exerciseFinished ? max(restSeconds, 90) : restSeconds }
+        if !recorder.message.hasPrefix("🏆") { WKInterfaceDevice.current().play(.success) }
+        guard let onSaved else { if resting && sensed { rest = restSeconds }; return }
+        let n = onSaved(step?.warmup ?? false)
+        pending = n
+        switch n {
+        case .finished: break
+        case .same(let r, let nextKg): if let nextKg { kg = nextKg }; rest = r
+        case .other(let r, _): rest = r
+        }
     }
 
     /// Done screen: carries kg and RPE over from the last set of this exercise (or the weight the phone
@@ -303,15 +309,40 @@ struct SetScreen: View {
     }
 }
 
-struct SessionStep: Hashable { let index: Int; let count: Int; let sets: Int; let next: String? }
+struct SessionStep: Hashable { let label: String; let warmup: Bool }
+enum SessionNext: Hashable { case same(rest: Int, kg: Double?), other(rest: Int, name: String), finished }
 
-/// A whole session started from the phone: each exercise's sets, rest, then the next exercise, with
-/// no taps. Ends the workout (saved to Apple Health) after the last set.
+/// A whole session started from the phone, with no taps: warm-ups, then working sets, rest (per
+/// exercise if set), supersets alternating set by set, then the next exercise. Ends the workout
+/// (saved to Apple Health) after the last set. Same order rule as web/progress.js nextIndex.
 struct SessionRunner: View {
     let plan: [PlanStep]
     @State private var index = 0
+    @State private var done: [Int]
+    @State private var warm: [Int]
     @State private var finished = false
+    @AppStorage("restSeconds") private var restSeconds = 60
     @EnvironmentObject private var workout: Workout
+    init(plan: [PlanStep]) {
+        self.plan = plan
+        _done = State(initialValue: Array(repeating: 0, count: plan.count))
+        _warm = State(initialValue: Array(repeating: 0, count: plan.count))
+    }
+    private func sets(_ k: Int) -> Int { max(1, plan[k].sets) }
+    private func left(_ k: Int) -> Bool { done[k] < sets(k) || warm[k] < (plan[k].warmup ?? 0) }
+    private func warming(_ k: Int) -> Bool { warm[k] < (plan[k].warmup ?? 0) }
+    private func kg(_ k: Int) -> Double { warming(k) ? Progress.warmKg(plan[k].kg, warm[k]) : plan[k].kg }
+
+    private func nextIndex(after i: Int, wasWarmup: Bool) -> Int? {
+        if wasWarmup && left(i) { return i }
+        if let g = plan[i].group {
+            let mates = plan.indices.filter { plan[$0].group == g }
+            for k in mates.filter({ $0 > i }) + mates.filter({ $0 <= i }) where left(k) { return k }
+        }
+        if left(i) { return i }
+        return plan.indices.first(where: left)
+    }
+
     var body: some View {
         if finished {
             ScrollView {
@@ -323,15 +354,26 @@ struct SessionRunner: View {
             }
         } else {
             let p = plan[index]
+            let label = warming(index) ? "Warm-up \(warm[index] + 1) of \(plan[index].warmup ?? 0)" : "Exercise \(index + 1) of \(plan.count) · set \(min(done[index] + 1, sets(index))) of \(sets(index))"
             SetScreen(exercise: Exercise(name: p.exercise, cue: p.cue),
-                      start: StartRequest(exercise: p.exercise, cue: p.cue, kg: p.kg),
-                      step: SessionStep(index: index, count: plan.count, sets: max(1, p.sets), next: index + 1 < plan.count ? plan[index + 1].exercise : nil)) {
-                if index + 1 < plan.count { index += 1 }
-                else { finished = true; WKInterfaceDevice.current().play(.success); Task { await Workout.shared.finish() } }
-            }
+                      start: StartRequest(exercise: p.exercise, cue: p.cue, kg: kg(index)),
+                      step: SessionStep(label: (p.group != nil ? "Superset · " : "") + label, warmup: warming(index)),
+                      onSaved: { wasWarm in
+                          if wasWarm { warm[index] += 1 } else { done[index] += 1 }
+                          guard let k = nextIndex(after: index, wasWarmup: wasWarm) else {
+                              finished = true; Task { await Workout.shared.finish() }; return .finished
+                          }
+                          let usual = plan[index].rest ?? restSeconds
+                          if k == index { return .same(rest: wasWarm ? min(usual, 60) : usual, kg: kg(k)) }
+                          let superset = plan[index].group != nil && plan[k].group == plan[index].group
+                          pendingIndex = k
+                          return .other(rest: superset ? 15 : max(usual, 90), name: plan[k].exercise)
+                      },
+                      onAdvance: { index = pendingIndex })
             .id(index)
         }
     }
+    @State private var pendingIndex = 0
 }
 
 /// The live rep count inside softly pulsing rings, with an animated "Counting" label, so it's clear

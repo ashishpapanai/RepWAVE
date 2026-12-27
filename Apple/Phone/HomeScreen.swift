@@ -17,7 +17,7 @@ enum Recovery {
             t.0.forEach { add($0, 1) }
             t.1.forEach { add($0, 0.5) }
         }
-        for e in entries {
+        for e in entries where e.warmup != true {
             let hours = now.timeIntervalSince(e.timestamp) / 3600
             guard hours >= 0, hours < 168, let lift = Lift.lookup(e.exercise) else { continue }
             let load = min(1, max(0.4, (e.rpe - 4) / 5))
@@ -67,6 +67,12 @@ struct HomeScreen: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("RepWave").navigationBarTitleDisplayMode(.inline)
+        // Keep the Home Screen and Lock Screen widgets current.
+        .task(id: "\(library.entries.count)-\(heart.factor)") {
+            let r = readiness
+            WidgetData.save(entries: library.entries, readiness: library.entries.isEmpty ? nil : r.pct,
+                            focus: r.ready.isEmpty ? "Recovering" : "Ready: " + names(r.ready))
+        }
     }
 
     private var hero: some View {

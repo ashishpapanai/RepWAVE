@@ -20,6 +20,8 @@ struct Entry: Codable, Identifiable {
     /// Heart rate during the set from the watch (beats per minute); nil when not measured.
     var hr_avg: Double? = nil
     var hr_max: Double? = nil
+    /// A lighter set before the working sets: kept out of volume, bests and recovery.
+    var warmup: Bool? = nil
 
     var csv: String {
         var label = exercise.replacingOccurrences(of: "\"", with: "\"\"")
@@ -34,6 +36,10 @@ struct PlanStep: Codable, Hashable {
     let cue: String
     let kg: Double
     let sets: Int
+    var rest: Int? = nil
+    var warmup: Int? = nil
+    /// Exercises with the same group alternate set by set (a superset).
+    var group: Int? = nil
 }
 
 /// Phone → watch: "start this exercise now", or a whole session (`plan`) to run through.
@@ -94,9 +100,20 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
         exercises = list
     }
 
+    #if os(iOS)
+    /// Adds the sets from a backup that aren't here yet. Returns how many were added.
+    func restore(_ data: Data) throws -> Int {
+        let file = try decoder.decode(BackupFile.self, from: data)
+        var added = 0
+        for e in file.entries where !entries.contains(where: { $0.id == e.id }) { try store(e); added += 1 }
+        return added
+    }
+    #endif
+
     func delete(_ entry: Entry) {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("set-\(entry.id).json"))
         entries.removeAll { $0.id == entry.id }
+        WidgetData.save(entries: entries)
     }
 
     func store(_ entry: Entry) throws {
@@ -105,6 +122,7 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
         try encoder.encode(entry).write(to: url, options: .atomic)
         entries.append(entry)
         entries.sort { $0.timestamp > $1.timestamp }
+        WidgetData.save(entries: entries)
         #if os(watchOS)
         send(entry)
         #endif
