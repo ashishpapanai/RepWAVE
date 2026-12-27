@@ -42,7 +42,13 @@ targets:
   RepwaveWatch:
     type: application
     platform: watchOS
-    sources: [Shared, Watch]
+    sources:
+      - Shared
+      - path: Watch
+        excludes: ["Demos/**"]
+      - path: Watch/Demos
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_PREFIX).watchkitapp

@@ -19,6 +19,19 @@ assert.equal(sleep(usual, now), null, 'no sleep last night')
 assert.equal(sleep([night(0, 7.6), ...usual], now).status, 'normal')
 assert.equal(sleep([night(0, 6.5), ...usual], now).status, 'short')
 assert.equal(sleep([night(0, 4.5), ...usual], now).factor, 0.8)
+// Two sources reporting the same short night must not double it.
+const short = night(0, 4.5)
+assert.equal(sleep([short, {...short}, ...usual], now).hours, 4.5, 'duplicate sources merged')
+assert.equal(sleep([short, {...short}, ...usual], now).status, 'very short')
+// Partly overlapping records count their union.
+const e0 = Date.parse(short.end)
+const overlap = [{start: new Date(e0 - 6 * 36e5).toISOString(), end: new Date(e0 - 2 * 36e5).toISOString()}, {start: new Date(e0 - 3 * 36e5).toISOString(), end: short.end}]
+assert.equal(sleep([...overlap, ...usual], now).hours, 6)
+// A real awake gap stays uncounted.
+const gap = [{start: new Date(e0 - 7 * 36e5).toISOString(), end: new Date(e0 - 4 * 36e5).toISOString()}, {start: new Date(e0 - 3 * 36e5).toISOString(), end: short.end}]
+assert.equal(sleep([...gap, ...usual], now).hours, 6)
+// Duplicated history doesn't inflate "usual" either.
+assert.equal(sleep([night(0, 7.5), ...usual, ...usual], now).usual, 7.5)
 const run = outsideSets([{type: 'running', start: new Date(now - 4 * 36e5).toISOString(), end: new Date(now - 3 * 36e5).toISOString()}])
 assert.equal(run[0].load, 3)
 const rec = recovery(run, [], now)

@@ -85,7 +85,7 @@ struct SetScreen: View {
     init(exercise: Exercise, preview: String? = nil) {
         self.exercise = exercise
         self.preview = preview
-        let match = Lift.lookup(exercise.name)
+        let match = Lift.find(exercise.name)
         lift = match
         _threshold = State(initialValue: match?.threshold ?? 0.4)
     }
@@ -103,8 +103,8 @@ struct SetScreen: View {
                         Button("Stop resting") { self.rest = nil }
                         Button("Finish workout") { self.rest = nil; Task { await Workout.shared.finish() } }.tint(.red)
                     } else {
-                    Text(exercise.cue)
-                    if let lift { Text(lift.motion) }
+                    if let lift { LiftDemo(id: lift.id, showLabel: false).padding(.bottom, 4) }
+                    if !exercise.cue.isEmpty { Text(exercise.cue).font(.footnote) }
                     if lift?.profile == "manual" {
                         Toggle("Try sensor anyway", isOn: $experiment)
                     }

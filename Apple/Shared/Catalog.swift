@@ -12,6 +12,14 @@ struct Lift: Decodable, Identifiable {
     static func lookup(_ name: String) -> Lift? {
         all.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
     }
+    /// Exact name, else the shortest catalog name containing every word ("Biceps curl" → "Dumbbell Bicep Curl").
+    static func find(_ name: String) -> Lift? {
+        if let exact = lookup(name) { return exact }
+        let words = name.lowercased().split(separator: " ").map { $0.count > 3 && $0.hasSuffix("s") ? String($0.dropLast()) : String($0) }
+        guard !words.isEmpty else { return nil }
+        return all.filter { l in let n = l.name.lowercased(); return words.allSatisfy { n.contains($0) } }
+            .min { $0.name.count < $1.name.count }
+    }
 }
 
 struct CatalogScreen: View {
@@ -45,21 +53,29 @@ struct CatalogScreen: View {
 }
 
 /// Start and end photos (Free Exercise DB, public domain) cross-fading like a GIF. Tap to pause.
-/// Bundled in the iPhone app (img/<id>/0.webp and 1.webp), so it works offline.
+/// Bundled for offline use: img/<id>/0.webp on iPhone, small Demos/<id>-0.jpg on the watch.
 struct LiftDemo: View {
     let id: String
+    var showLabel = true
     @State private var end = false
     @State private var paused = false
     private func image(_ n: Int) -> UIImage? {
-        Bundle.main.url(forResource: "\(n)", withExtension: "webp", subdirectory: "img/\(id)").flatMap { UIImage(contentsOfFile: $0.path) }
+        #if os(watchOS)
+        let url = Bundle.main.url(forResource: "\(id)-\(n)", withExtension: "jpg", subdirectory: "Demos")
+        #else
+        let url = Bundle.main.url(forResource: "\(n)", withExtension: "webp", subdirectory: "img/\(id)")
+        #endif
+        return url.flatMap { UIImage(contentsOfFile: $0.path) }
     }
     var body: some View {
         if let a = image(0), let b = image(1) {
             ZStack(alignment: .bottomLeading) {
                 Image(uiImage: a).resizable().scaledToFill()
                 Image(uiImage: b).resizable().scaledToFill().opacity(end ? 1 : 0)
-                Text(end ? "End" : "Start").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(.white).padding(8)
+                if showLabel {
+                    Text(end ? "End" : "Start").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(.white).padding(8)
+                }
             }
             .aspectRatio(3 / 2, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12))
             .onTapGesture { paused.toggle() }
@@ -80,9 +96,7 @@ struct LiftDetail: View {
     @State private var error = ""
     var body: some View {
         List {
-            #if os(iOS)
             LiftDemo(id: lift.id).listRowInsets(EdgeInsets())
-            #endif
             Text(lift.name).bold()
             Text(lift.equipment + " · " + lift.level)
             Text(lift.primaryMuscles.joined(separator: ", "))

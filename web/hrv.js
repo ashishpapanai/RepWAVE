@@ -59,10 +59,17 @@ export const advice = {
  * @returns null or {hours, usual, factor, status: 'rested'|'normal'|'short'|'very short'}
  */
 export function sleep(segments, now = Date.now()) {
+  // Merge overlapping segments first: a phone and a watch (or two apps) often record the same
+  // night, and adding both would double it. Real awake gaps between segments stay uncounted.
+  const spans = segments.map(s => [Date.parse(s.start), Date.parse(s.end)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0])
+  const merged = []
+  for (const [a, b] of spans) {
+    const last = merged.at(-1)
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b)
+    else merged.push([a, b])
+  }
   const nights = new Map()
-  for (const s of segments) {
-    const a = Date.parse(s.start), b = Date.parse(s.end)
-    if (!(b > a)) continue
+  for (const [a, b] of merged) {
     const d = new Date(b); d.setHours(0, 0, 0, 0)
     nights.set(d.getTime(), (nights.get(d.getTime()) || 0) + (b - a) / 36e5)
   }
