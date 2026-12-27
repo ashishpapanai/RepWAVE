@@ -22,11 +22,55 @@ struct CatalogScreen: View {
             ForEach(Lift.all.filter { item in
                 search.isEmpty || ([item.name,item.equipment] + item.primaryMuscles).joined(separator:" ").localizedCaseInsensitiveContains(search)
             }) { lift in
-                NavigationLink(lift.name) {
+                NavigationLink {
                     LiftDetail(lift: lift)
+                } label: {
+                    #if os(iOS)
+                    HStack(spacing: 12) {
+                        if let url = Bundle.main.url(forResource: "0", withExtension: "webp", subdirectory: "img/\(lift.id)"), let img = UIImage(contentsOfFile: url.path) {
+                            Image(uiImage: img).resizable().scaledToFill().frame(width: 54, height: 40).clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        VStack(alignment: .leading) {
+                            Text(lift.name)
+                            Text(lift.primaryMuscles.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    #else
+                    Text(lift.name)
+                    #endif
                 }
             }
         }.searchable(text: $search).navigationTitle("Catalog")
+    }
+}
+
+/// Start and end photos (Free Exercise DB, public domain) cross-fading like a GIF. Tap to pause.
+/// Bundled in the iPhone app (img/<id>/0.webp and 1.webp), so it works offline.
+struct LiftDemo: View {
+    let id: String
+    @State private var end = false
+    @State private var paused = false
+    private func image(_ n: Int) -> UIImage? {
+        Bundle.main.url(forResource: "\(n)", withExtension: "webp", subdirectory: "img/\(id)").flatMap { UIImage(contentsOfFile: $0.path) }
+    }
+    var body: some View {
+        if let a = image(0), let b = image(1) {
+            ZStack(alignment: .bottomLeading) {
+                Image(uiImage: a).resizable().scaledToFill()
+                Image(uiImage: b).resizable().scaledToFill().opacity(end ? 1 : 0)
+                Text(end ? "End" : "Start").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(.white).padding(8)
+            }
+            .aspectRatio(3 / 2, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12))
+            .onTapGesture { paused.toggle() }
+            .task(id: paused) {
+                while !paused && !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1.3))
+                    if !paused { withAnimation(.easeInOut(duration: 0.35)) { end.toggle() } }
+                }
+            }
+            .accessibilityLabel("Demo: start and end positions")
+        }
     }
 }
 
@@ -36,6 +80,9 @@ struct LiftDetail: View {
     @State private var error = ""
     var body: some View {
         List {
+            #if os(iOS)
+            LiftDemo(id: lift.id).listRowInsets(EdgeInsets())
+            #endif
             Text(lift.name).bold()
             Text(lift.equipment + " · " + lift.level)
             Text(lift.primaryMuscles.joined(separator: ", "))

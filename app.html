@@ -271,7 +271,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 .wsug .up{background:var(--green-soft);color:var(--green)}
 .wsug .down{background:var(--red-soft);color:var(--red)}
 .wsug .keep,.wsug .start{background:var(--tint-soft);color:var(--tint)}
-#hBody .stats{grid-template-columns:1fr 1fr}
+#hBody .stats b{font-size:20px}
 #hBodyTag.good{background:rgba(52,199,89,.15);color:var(--green)}#hBodyTag.low,#hBodyTag.very{background:rgba(255,149,0,.15);color:var(--orange)}
 .support{display:flex;align-items:center;gap:12px}
 .support div{flex:1}
@@ -287,7 +287,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
     <div class="logo"><img src="web/icon.svg" width="28" height="28" alt="" style="border-radius:7px">RepWave</div>
     <span class="status">Works offline</span>
   </div>
-  <nav><a href="./">About</a><a href="Directory.html">Catalog</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav>
+  <nav><a href="./">About</a><a href="Directory.html">Catalog</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE#readme">Docs</a></nav>
 </header>
 
 <main>
@@ -306,8 +306,8 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
   </div>
 
   <div class="card body" id="hBody" hidden>
-    <div class="row spread"><h2 style="margin:0">Heart</h2><span class="tag" id="hBodyTag"></span></div>
-    <div class="stats"><div><b id="hHrv">–</b><small>HRV ms · usual <span id="hHrvUsual">–</span></small></div><div><b id="hRhr">–</b><small>resting bpm · usual <span id="hRhrUsual">–</span></small></div></div>
+    <div class="row spread"><h2 style="margin:0">Body</h2><span class="tag" id="hBodyTag"></span></div>
+    <div class="stats"><div><b id="hHrv">–</b><small>HRV ms · usual <span id="hHrvUsual">–</span></small></div><div><b id="hRhr">–</b><small>resting bpm · usual <span id="hRhrUsual">–</span></small></div><div><b id="hSleep">–</b><small>sleep · usual <span id="hSleepUsual">–</span></small></div></div>
     <p class="muted" id="hBodyText" style="margin:12px 0 0;font-size:14px"></p>
   </div>
   <div class="card" id="hWeekCard">
@@ -567,7 +567,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
       <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener" id="stravaUploadPage" style="font-size:15px">Upload it on Strava ↗</a>
     </div>
     <div class="hc" id="hcBox" hidden>
-      <label class="check"><span><b>Connect Health Connect</b><br><small id="hcNote">Saves each workout automatically when you finish, so Strava, Google Fit and others can import it. Reads HRV and resting heart rate, if your watch records them, to tune readiness on Home.</small></span><input type="checkbox" class="switch" id="hcOn"></label>
+      <label class="check"><span><b>Connect Health Connect</b><br><small id="hcNote">Saves each workout automatically when you finish, so Strava, Google Fit and others can import it. Reads HRV, resting heart rate, sleep and workouts from other apps, if recorded, to tune recovery and readiness. Read on this phone only.</small></span><input type="checkbox" class="switch" id="hcOn"></label>
     </div>
     <div class="strava">
       <div class="row spread"><b>Strava</b><span class="tag" id="stravaState">Not connected</span></div>

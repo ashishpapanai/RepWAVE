@@ -16,6 +16,12 @@ nav{flex-wrap:wrap;margin-bottom:12px}
 input{flex:2;min-width:190px}
 select{flex:1;min-width:128px}
 #summary{font-size:13px;color:var(--label-2);margin:0 4px 8px}
+.demo{position:relative;margin:12px 0;border-radius:12px;overflow:hidden;background:#fff;aspect-ratio:3/2;max-width:420px;cursor:pointer}
+.demo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.demo img+img{animation:demo 2.6s ease-in-out infinite}
+.demo.paused img+img{animation-play-state:paused}
+@keyframes demo{0%,38%{opacity:0}50%,88%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.demo img+img{animation:none;opacity:0}}
 aside{width:34%;height:70vh;overflow:auto;background:var(--card);border-radius:var(--radius);padding:4px 0}
 aside button{display:block;width:100%;margin:0;text-align:left;background:transparent;color:var(--label);font-weight:400;border-radius:0;border-bottom:.5px solid var(--separator);padding:11px 16px}
 aside button:last-child{border-bottom:none}
@@ -51,6 +57,8 @@ function show(r){
  const root=$('details');root.replaceChildren()
  document.querySelectorAll('aside button').forEach(el=>el.classList.toggle('active',el.textContent===r.name))
  add(root,'h2',r.name)
+ const fig=add(root,'figure','');fig.className='demo';fig.title='Tap to pause';fig.onclick=()=>fig.classList.toggle('paused')
+ for(const n of [0,1]){const im=document.createElement('img');im.src='web/img/'+encodeURIComponent(r.id)+'/'+n+'.webp';im.alt=r.name+(n?': end position':': start position');im.onerror=()=>fig.remove();fig.append(im)}
  add(root,'p',[r.equipment,r.level,...r.primaryMuscles].join(' · '))
  if(r.secondaryMuscles.length)add(root,'small','Also works '+r.secondaryMuscles.join(', '))
  const box=add(root,'section','')

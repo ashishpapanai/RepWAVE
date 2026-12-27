@@ -15,9 +15,10 @@ export function recovery(sets, rows, now = Date.now()) {
   for (const s of sets) {
     const t = Date.parse(s.timestamp)
     if (!(now - t < 7 * 864e5) || t > now) continue
-    const r = byName.get(String(s.exercise).toLowerCase())
+    // Workouts from other apps (runs, rides…) arrive as {muscles: {primary, secondary}, load}.
+    const r = s.muscles ? {primaryMuscles: s.muscles.primary, secondaryMuscles: s.muscles.secondary} : byName.get(String(s.exercise).toLowerCase())
     if (!r) continue
-    const load = effort(s.rpe)
+    const load = s.muscles ? s.load : effort(s.rpe)
     for (const m of r.primaryMuscles) hits.push([m, load, t])
     for (const m of r.secondaryMuscles) hits.push([m, load / 2, t])
   }

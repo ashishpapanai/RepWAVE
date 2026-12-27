@@ -8,6 +8,7 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.getcapacitor.JSArray
@@ -37,7 +38,27 @@ class HealthConnectPlugin : Plugin() {
     private val read = setOf(
         HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
         HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+        HealthPermission.getReadPermission(SleepSessionRecord::class),
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
     )
+
+    /** Health Connect exercise types → the activity names web/hrv.js understands. */
+    private fun activity(t: Int): String? = when (t) {
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "running"
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "hiking"
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING, ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "cycling"
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER, ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL -> "swimming"
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING, ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "rowing"
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING, ExerciseSessionRecord.EXERCISE_TYPE_BOOT_CAMP -> "hiit"
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
+        ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "strength"
+        ExerciseSessionRecord.EXERCISE_TYPE_SOCCER, ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL, ExerciseSessionRecord.EXERCISE_TYPE_TENNIS,
+        ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON, ExerciseSessionRecord.EXERCISE_TYPE_SQUASH, ExerciseSessionRecord.EXERCISE_TYPE_VOLLEYBALL -> "sports"
+        else -> null
+    }
+    private val asleep = setOf(SleepSessionRecord.STAGE_TYPE_SLEEPING, SleepSessionRecord.STAGE_TYPE_LIGHT,
+        SleepSessionRecord.STAGE_TYPE_DEEP, SleepSessionRecord.STAGE_TYPE_REM)
     private val contract = PermissionController.createRequestPermissionResultContract()
 
     private fun status(): String = when (HealthConnectClient.getSdkStatus(context)) {
@@ -91,7 +112,24 @@ class HealthConnectPlugin : Plugin() {
                         rhr.put(JSObject().put("time", it.time.toString()).put("value", it.beatsPerMinute))
                     }
                 }
-                call.resolve(JSObject().put("hrv", hrv).put("rhr", rhr))
+                val sleep = JSArray(); val workouts = JSArray()
+                if (HealthPermission.getReadPermission(SleepSessionRecord::class) in have) {
+                    client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, range, pageSize = 200)).records.forEach { night ->
+                        // Asleep stages when the tracker records them, else the whole session.
+                        val stages = night.stages.filter { it.stage in asleep }
+                        if (stages.isEmpty()) sleep.put(JSObject().put("start", night.startTime.toString()).put("end", night.endTime.toString()))
+                        else stages.forEach { sleep.put(JSObject().put("start", it.startTime.toString()).put("end", it.endTime.toString())) }
+                    }
+                }
+                if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in have) {
+                    client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageSize = 500)).records.forEach {
+                        val type = activity(it.exerciseType) ?: return@forEach
+                        // Skip RepWave's own workouts: those sets are already in the log.
+                        if (it.metadata.dataOrigin.packageName == context.packageName || (it.metadata.clientRecordId ?: "").startsWith("repwave-")) return@forEach
+                        workouts.put(JSObject().put("start", it.startTime.toString()).put("end", it.endTime.toString()).put("type", type))
+                    }
+                }
+                call.resolve(JSObject().put("hrv", hrv).put("rhr", rhr).put("sleep", sleep).put("workouts", workouts))
             } catch (e: Exception) { call.reject(e.message ?: "Couldn't read from Health Connect") }
         }
     }

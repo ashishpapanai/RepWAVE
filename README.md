@@ -70,7 +70,9 @@ Run python test.py with Python Playwright and /usr/bin/chromium installed.
 ## Heart rate and HRV
 
 - **Apple Watch**: live heart rate during the workout, average and peak per set (shown in the iPhone log), and the workout's duration and average heart rate when you finish.
-- **Readiness**: on iPhone (Apple Health) and Android (Health Connect), RepWave reads HRV and resting heart rate and compares today with your previous 30 days (web/hrv.js, Apple/Phone/Heart.swift). Lower HRV or higher resting heart rate than usual lowers the readiness score on Home. Read on the device only. General wellness guidance, not a medical measurement.
+- **Readiness and recovery**: on iPhone (Apple Health) and Android (Health Connect), RepWave reads HRV, resting heart rate, sleep and workouts from other apps (web/hrv.js, Apple/Phone/Heart.swift). HRV and resting heart rate are compared with your previous 30 days, last night's sleep with your usual; worse than usual lowers the readiness score on Home. Runs, rides, swims and other workouts count toward muscle recovery. Read on the device only. General wellness guidance, not a medical measurement.
+
+- **Catalog demos**: start and end photos loop like a GIF in the web catalog, the app and the iPhone catalog (bundled, offline).
 
 ## Free, with optional support
 

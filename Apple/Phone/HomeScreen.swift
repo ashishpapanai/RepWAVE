@@ -9,6 +9,14 @@ enum Recovery {
 
     static func percent(_ entries: [Entry], now: Date = .now) -> [String: Int] {
         var fatigue: [String: Double] = [:]
+        // Runs, rides and other workouts from Apple Health also tire muscles.
+        for w in MainActor.assumeIsolated({ Heart.shared.outside }) {
+            let hours = now.timeIntervalSince(w.end) / 3600
+            guard hours >= 0, hours < 168, let t = OutsideWorkout.table[w.kind] else { continue }
+            let add = { (m: String, k: Double) in fatigue[m, default: 0] += k * w.load * max(0, 1 - hours / (window[m] ?? 48)) }
+            t.0.forEach { add($0, 1) }
+            t.1.forEach { add($0, 0.5) }
+        }
         for e in entries {
             let hours = now.timeIntervalSince(e.timestamp) / 3600
             guard hours >= 0, hours < 168, let lift = Lift.lookup(e.exercise) else { continue }
@@ -38,7 +46,7 @@ struct HomeScreen: View {
     private var readiness: (pct: Int, ready: [String], tired: [String]) {
         let p = Recovery.percent(library.entries)
         let values = Recovery.major.map { p[$0] ?? 100 }
-        return (Int((Double(values.reduce(0, +) / values.count) * (heart.readiness?.factor ?? 1)).rounded()),
+        return (Int((Double(values.reduce(0, +) / values.count) * heart.factor).rounded()),
                 Recovery.major.filter { (p[$0] ?? 100) >= Recovery.ready },
                 Recovery.major.filter { (p[$0] ?? 100) < Recovery.ready })
     }
@@ -78,7 +86,7 @@ struct HomeScreen: View {
                         }
                     }.frame(width: 84, height: 84)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text((heart.readiness?.factor ?? 1) < 1 ? "Go easier today" : r.tired.isEmpty ? "Fully charged" : r.pct >= 65 ? "Ready to train" : "Take it easy").font(.headline)
+                        Text(heart.factor < 1 ? "Go easier today" : r.tired.isEmpty ? "Fully charged" : r.pct >= 65 ? "Ready to train" : "Take it easy").font(.headline)
                         Text(r.ready.isEmpty ? "Most muscles are still recovering" : "Ready: " + names(r.ready)).font(.subheadline)
                         if !r.tired.isEmpty { Text("Recovering: " + names(r.tired)).font(.subheadline).opacity(0.8) }
                     }

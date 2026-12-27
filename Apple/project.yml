@@ -15,7 +15,12 @@ targets:
   Repwave:
     type: application
     platform: iOS
-    sources: [Shared, Phone]
+    sources:
+      - Shared
+      - Phone
+      - path: ../web/img
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_PREFIX)
@@ -24,7 +29,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: RepWave
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_NSHealthShareUsageDescription: RepWave reads HRV and resting heart rate to tune your readiness. It stays on your iPhone.
+        INFOPLIST_KEY_NSHealthShareUsageDescription: RepWave reads HRV, resting heart rate, sleep and workouts to tune your recovery and readiness. It stays on your iPhone.
     entitlements:
       path: Phone/Phone.entitlements
       properties:

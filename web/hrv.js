@@ -51,3 +51,58 @@ export const advice = {
   low: 'Lower than usual. Keep it moderate, or go a little lighter.',
   'very low': 'Well below your usual. Consider an easy day, mobility or rest.',
 }
+
+// ---------- sleep ----------
+/**
+ * Sleep segments [{start, end}] (asleep time only) → last night vs your usual.
+ * A night belongs to the day it ends on. Needs last night and 3+ earlier nights for "usual".
+ * @returns null or {hours, usual, factor, status: 'rested'|'normal'|'short'|'very short'}
+ */
+export function sleep(segments, now = Date.now()) {
+  const nights = new Map()
+  for (const s of segments) {
+    const a = Date.parse(s.start), b = Date.parse(s.end)
+    if (!(b > a)) continue
+    const d = new Date(b); d.setHours(0, 0, 0, 0)
+    nights.set(d.getTime(), (nights.get(d.getTime()) || 0) + (b - a) / 36e5)
+  }
+  const today = new Date(now); today.setHours(0, 0, 0, 0)
+  const last = nights.get(today.getTime())
+  if (last == null) return null
+  const before = [...nights].filter(([k]) => k < today.getTime() && k >= today - 31 * DAY).map(([, v]) => v)
+  const usual = before.length >= 3 ? mean(before) : 7.5
+  const short = usual - last
+  const status = last < 5 || short > 1.5 ? 'very short' : last < 6 || short > 0.75 ? 'short' : last >= usual + 0.5 ? 'rested' : 'normal'
+  return {hours: Math.round(last * 10) / 10, usual: Math.round(usual * 10) / 10, status,
+    factor: {rested: 1, normal: 1, short: 0.9, 'very short': 0.8}[status]}
+}
+
+// ---------- workouts from other apps ----------
+// Runs, rides, swims and other workouts recorded by other apps also tire muscles. Each is turned
+// into "sets" for the muscles it works (about one hard set per 20 minutes, less for easy activity)
+// so the recovery model counts them.
+const ACTIVITY = {
+  running: [['quadriceps', 'hamstrings', 'calves'], ['glutes'], 1],
+  hiking: [['quadriceps', 'calves'], ['glutes', 'hamstrings'], 0.6],
+  walking: [['calves'], ['quadriceps', 'glutes'], 0.25],
+  cycling: [['quadriceps'], ['hamstrings', 'glutes', 'calves'], 0.8],
+  swimming: [['lats', 'shoulders'], ['triceps', 'chest', 'middle back'], 0.8],
+  rowing: [['lats', 'middle back', 'quadriceps'], ['biceps', 'hamstrings', 'glutes'], 0.9],
+  hiit: [['quadriceps'], ['glutes', 'shoulders', 'abdominals', 'calves'], 1],
+  strength: [[], ['chest', 'lats', 'shoulders', 'quadriceps', 'hamstrings', 'glutes'], 1],
+  sports: [['quadriceps', 'calves'], ['hamstrings', 'glutes', 'shoulders'], 0.8],
+}
+export const ACTIVITY_NAME = {running: 'Run', hiking: 'Hike', walking: 'Walk', cycling: 'Ride', swimming: 'Swim', rowing: 'Row', hiit: 'HIIT', strength: 'Strength', sports: 'Sport'}
+
+/** Workouts [{start, end, type}] → pseudo sets the recovery model understands. */
+export function outsideSets(workouts) {
+  const out = []
+  for (const w of workouts) {
+    const a = ACTIVITY[w.type]; if (!a) continue
+    const minutes = (Date.parse(w.end) - Date.parse(w.start)) / 60e3
+    const n = Math.min(4, Math.round(minutes / 20 * a[2] * 2) / 2)
+    if (!(n > 0)) continue
+    out.push({timestamp: new Date(Date.parse(w.end)).toISOString(), muscles: {primary: a[0], secondary: a[1]}, load: n, outside: w.type})
+  }
+  return out
+}

@@ -4,7 +4,7 @@ import * as ai from './coach.js'
 import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
-import {readiness as heartReadiness, advice as heartAdvice} from './hrv.js'
+import {readiness as heartReadiness, advice as heartAdvice, sleep as sleepReadiness, outsideSets, ACTIVITY_NAME} from './hrv.js'
 import {drawCard, stats as dayStats, duration as fmtDuration} from './card.js'
 import {makeStrava} from './strava.js'
 import {shortlist, planPrompt, planGrammar, parsePlan, slots, swapOptions, swapPrompt, swapGrammar, parseSwap} from './ai-plan.js'
@@ -262,7 +262,7 @@ const PRESETS = [
 ]
 if (!Array.isArray(prefs.muscles) || !prefs.muscles.length) prefs.muscles = [...PRESETS[0][1]]
 function renderMuscles() {
-  const box = $('muscles'), recAll = recovery(sets, rows); box.replaceChildren()
+  const box = $('muscles'), recAll = recovery(withOutside(), rows); box.replaceChildren()
   for (const [group, list] of MUSCLES) {
     const fs = el('fieldset', {}, el('legend', {textContent: group}))
     const row = el('div', {className: 'row'})
@@ -294,7 +294,7 @@ function renderMuscles() {
 }
 // Big compound groups first, skipping anything still recovering.
 function recoveredMuscles() {
-  const rec = recovery(sets, rows)
+  const rec = recovery(withOutside(), rows)
   return PRESETS[0][1].concat(['glutes', 'traps', 'calves', 'abdominals']).filter(m => !rec[m] || rec[m].pct >= READY)
 }
 $('focus').append(el('button', {className: 'chip', type: 'button', textContent: 'Recovered', title: 'Only muscles that are about 80% recovered or more', onclick: () => {
@@ -362,7 +362,7 @@ $('planAI').onclick = async () => {
   if (!prefs.gear.length) return toast('Pick at least one type of equipment')
   if (!(await needModel('Building with AI'))) return
   const minutes = +$('minutes').value, m = isCloud() ? {pool: 48, label: cloud.PROVIDERS[prefs.model].label} : ai.info()
-  const tired = Object.entries(recovery(sets, rows, Date.now())).filter(([, r]) => r.pct < 60).map(([k]) => k)
+  const tired = Object.entries(recovery(withOutside(), rows, Date.now())).filter(([, r]) => r.pct < 60).map(([k]) => k)
   let request = $('planAsk').value.trim()
   if (!request && prefs.muscles.length) request = 'Focus on ' + prefs.muscles.map(x => NAME[x].toLowerCase()).join(', ')
   // keep the shortlist to muscles the request names when it names any, else everything
@@ -762,7 +762,7 @@ function renderLog() {
   drawChart(); renderRecovery(); renderShare()
 }
 function renderRecovery() {
-  const rec = recovery(sets, rows)
+  const rec = recovery(withOutside(), rows)
   $('recoveryMap').replaceChildren(bodyMap({key: 'recovery', label: 'Estimated recovery by muscle',
     style: m => {
       const r = rec[m]
@@ -962,14 +962,14 @@ function renderHome() {
   $('hStart').onclick = () => { setPlanMode('smart'); prefs.muscles = recoveredMuscles(); savePrefs(); go('coach'); seed = Date.now() % 997; if (prefs.muscles.length) { plan(); $('planOut').scrollIntoView({block: 'start', behavior: 'smooth'}) } else toast('Everything is still recovering. Rest day?') }
   $('hTrain').onclick = () => go('train')
   if (!has) { $('hStart').textContent = 'Get started'; return }
-  const rec = recovery(sets, rows)
-  const heart = vitals && heartReadiness(vitals.hrv, vitals.rhr)
-  renderHeart(heart)
-  const pct = Math.round(MAJOR.reduce((a, m) => a + (rec[m]?.pct ?? 100), 0) / MAJOR.length * (heart?.factor ?? 1))
+  const rec = recovery(withOutside(), rows)
+  const body = bodyReadiness()
+  renderHeart(body)
+  const pct = Math.round(MAJOR.reduce((a, m) => a + (rec[m]?.pct ?? 100), 0) / MAJOR.length * body.factor)
   $('hRing').style.setProperty('--p', pct); $('hPct').textContent = pct
   const ready = MAJOR.filter(m => (rec[m]?.pct ?? 100) >= READY), tired = MAJOR.filter(m => (rec[m]?.pct ?? 100) < READY)
   const list = a => a.slice(0, 3).map(m => NAME[m] || m).join(', ') + (a.length > 3 ? ` +${a.length - 3}` : '')
-  const low = heart && heart.factor < 1
+  const low = body.factor < 1
   $('hWho').replaceChildren(el('b', {textContent: low ? 'Go easier today' : !tired.length ? 'Fully charged' : pct >= 65 ? 'Ready to train' : 'Take it easy'}), el('br'),
     document.createTextNode(ready.length ? `Ready: ${list(ready)}` : 'Most muscles are still recovering'),
     ...(tired.length ? [el('br'), el('span', {style: 'opacity:.8', textContent: `Recovering: ${list(tired)}`})] : []))
@@ -997,17 +997,34 @@ function renderHome() {
 }
 
 
-// ---------- heart readiness (HRV + resting heart rate from Health Connect) ----------
-let vitals = null
-function renderHeart(h) {
-  $('hBody').hidden = !h
-  if (!h) return
-  const tag = $('hBodyTag'); tag.className = 'tag ' + h.status.split(' ')[0]
-  tag.textContent = {good: 'Recovered', normal: 'Normal', low: 'Lower than usual', 'very low': 'Well below usual'}[h.status]
-  $('hHrv').textContent = h.hrv; $('hHrvUsual').textContent = h.usualHrv
-  $('hRhr').textContent = h.rhr ?? '–'; $('hRhrUsual').textContent = h.usualRhr ?? '–'
-  $('hBodyText').textContent = heartAdvice[h.status] + (h.factor < 1 ? ` Readiness lowered ${Math.round((1 - h.factor) * 100)}%.` : '')
+// ---------- body readiness (Health Connect: HRV, resting heart rate, sleep, other workouts) ----------
+var vitals = null   // var: read by render code that can run before this line
+// Workouts from other apps count toward muscle recovery, minus RepWave's own (already in the log).
+function withOutside() { return vitals?.workouts?.length ? [...sets, ...outsideSets(vitals.workouts)] : sets }
+function bodyReadiness() {
+  const heart = vitals && heartReadiness(vitals.hrv || [], vitals.rhr || [])
+  const night = vitals && sleepReadiness(vitals.sleep || [])
+  const recent = (vitals?.workouts || []).filter(w => Date.now() - Date.parse(w.end) < 3 * 864e5 && ACTIVITY_NAME[w.type])
+  return {heart, night, recent, factor: Math.max(0.6, (heart?.factor ?? 1) * (night?.factor ?? 1))}
 }
+function renderHeart(b) {
+  const {heart: h, night: n, recent} = b
+  $('hBody').hidden = !h && !n && !recent.length
+  if ($('hBody').hidden) return
+  const worst = b.factor < 0.85 ? 'very' : b.factor < 1 ? 'low' : 'good'
+  const tag = $('hBodyTag'); tag.className = 'tag ' + worst
+  tag.textContent = worst === 'good' ? 'Recovered' : worst === 'low' ? 'A bit run down' : 'Take it easy'
+  $('hHrv').textContent = h?.hrv ?? '–'; $('hHrvUsual').textContent = h?.usualHrv ?? '–'
+  $('hRhr').textContent = h?.rhr ?? '–'; $('hRhrUsual').textContent = h?.usualRhr ?? '–'
+  $('hSleep').textContent = n ? fmtHours(n.hours) : '–'; $('hSleepUsual').textContent = n ? fmtHours(n.usual) : '–'
+  const lines = []
+  if (h) lines.push(heartAdvice[h.status])
+  if (n && n.factor < 1) lines.push(n.status === 'very short' ? 'You slept much less than usual.' : 'A shorter night than usual.')
+  if (recent.length) lines.push('Also counted: ' + recent.slice(-3).map(w => `${ACTIVITY_NAME[w.type]} ${Math.round((Date.parse(w.end) - Date.parse(w.start)) / 60e3)} min`).join(', ') + '.')
+  if (b.factor < 1) lines.push(`Readiness lowered ${Math.round((1 - b.factor) * 100)}%.`)
+  $('hBodyText').textContent = lines.join(' ')
+}
+const fmtHours = h => `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
 
 // ---------- voluntary support ----------
 // RepWave is free everywhere. After someone has used it for a while (20 sets), Home shows a small,
@@ -1108,7 +1125,7 @@ async function syncHealth(force = false) {
 async function loadVitals() {
   try {
     const v = await HC.readVitals({days: 31})
-    vitals = {hrv: v.hrv || [], rhr: v.rhr || []}
+    vitals = {hrv: v.hrv || [], rhr: v.rhr || [], sleep: v.sleep || [], workouts: v.workouts || []}
     if (location.hash.slice(1).startsWith('home') || !location.hash) renderHome()
   } catch {}
 }
