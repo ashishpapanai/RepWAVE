@@ -45,9 +45,16 @@ except Exception: devs = []
 for d in devs:
     hw, cp = d.get("hardwareProperties", {}), d.get("connectionProperties", {})
     if hw.get("platform") == "iOS" and cp.get("tunnelState") != "unavailable" and cp.get("pairingState") == "paired":
+        if d.get("deviceProperties", {}).get("developerModeStatus") == "disabled":
+            print("DEVMODE"); break
         print(hw.get("udid") or d.get("identifier")); break
 PY
 )
+if [ "$device" = DEVMODE ]; then
+  echo "iPhone found, but Developer Mode is off."
+  echo "On the iPhone: Settings > Privacy & Security > Developer Mode > On, restart, then tap Turn On."
+  exit 1
+fi
 rm -f "$json"
 if [ -z "$device" ]; then
   echo "No ready iPhone found. Connect it by cable (or the same Wi-Fi after pairing once), unlock it, tap Trust,"

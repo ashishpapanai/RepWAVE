@@ -37,45 +37,146 @@ const LABEL = {chest: 'Chest', shoulders: 'Shoulders', triceps: 'Triceps', lats:
 
 const node = (tag, attrs = {}) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n }
 
-/**
- * style(muscle) -> {fill, stroke?, opacity?, title?}. onTap(muscle) makes muscles buttons.
- * Returns an <svg> with a front and a back figure.
- */
-export function bodyMap({style, onTap, compact = false, label = 'Body map'}) {
-  const svg = node('svg', {viewBox: '0 0 430 450', class: 'bodymap' + (compact ? ' compact' : ''), role: onTap ? 'group' : 'img', 'aria-label': label})
-  ;[['Front', FRONT, 0], ['Back', BACK, 230]].forEach(([name, shapes, dx]) => {
-    const fig = node('g', {transform: `translate(${dx} 0)`})
-    // Outline first, then fill both halves over it, so no seam shows down the middle.
-    for (const cls of ['bm-outline', 'bm-skin'])
-      for (const flip of [false, true]) {
-        const g = node('g', flip ? {transform: 'translate(200 0) scale(-1 1)'} : {})
-        for (const d of SILHOUETTE) g.append(node('path', {d, class: cls}))
-        fig.append(g)
-      }
-    for (const flip of [false, true]) {
-      const side = node('g', flip ? {transform: 'translate(200 0) scale(-1 1)'} : {})
-      for (const [muscle, d] of Object.entries(shapes)) {
-        const s = style(muscle) || {}
-        const p = node('path', {d, class: 'bm-muscle', 'data-muscle': muscle, fill: s.fill || 'var(--bm-idle)'})
-        if (s.stroke) p.setAttribute('stroke', s.stroke)
-        if (s.opacity != null) p.setAttribute('fill-opacity', s.opacity)
-        const t = node('title'); t.textContent = s.title || LABEL[muscle]; p.append(t)
-        if (onTap) {
-          p.setAttribute('tabindex', flip ? '-1' : '0'); p.setAttribute('role', 'button')
-          p.setAttribute('aria-label', s.title || LABEL[muscle])
-          if (s.pressed != null) p.setAttribute('aria-pressed', s.pressed)
-          p.addEventListener('click', () => onTap(muscle))
-          p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(muscle) } })
-        }
-        side.append(p)
-      }
-      fig.append(side)
-    }
-    const cap = node('text', {x: 100, y: 446, 'text-anchor': 'middle', class: 'bm-cap'}); cap.textContent = name.toUpperCase()
-    fig.append(cap)
-    svg.append(fig)
-  })
+let uid = 0
+const lastSide = new Map()   // key -> 'front' | 'back', so redraws keep the side the person turned to
+
+// Cues that tell front from back at a glance: a face and collarbones in front; hair, spine and
+// shoulder-blade lines behind. Drawn for the full figure (x 0..200).
+const FACE = [
+  ['ellipse', {cx: 92, cy: 37, rx: 2.6, ry: 1.8}], ['ellipse', {cx: 108, cy: 37, rx: 2.6, ry: 1.8}],
+  ['path', {d: 'M100 39L98 46L101 47', fill: 'none'}],   ['path', {d: 'M78 82Q90 78 99 83M122 82Q110 78 101 83', fill: 'none'}],
+]
+const NAPE = [
+  ['path', {d: 'M80 38C80 22 89 15 100 15C111 15 120 22 120 38C118 32 112 28 100 28C88 28 82 32 80 38Z', class: 'bm-hair'}],
+  ['path', {d: 'M100 72L100 210', fill: 'none'}], ['path', {d: 'M76 98Q84 112 80 126M124 98Q116 112 120 126', fill: 'none'}],
+]
+
+// Side profile, shown at a quarter turn so the body keeps its shape while rotating.
+const PROFILE = 'M100 17C112 17 121 26 121 38L125 44L121 47C121 54 116 58 108 60L108 70C116 74 122 84 123 100C124 118 118 136 117 152C118 170 121 190 120 210C119 232 117 252 115 276C114 296 114 312 113 326C113 350 112 372 111 398C111 410 113 420 128 426C130 432 122 434 112 434L94 434C91 428 91 418 92 408C90 390 86 372 86 354C87 340 90 332 92 322C88 300 85 280 84 260C82 244 79 230 78 214C79 196 85 182 88 168C86 148 80 122 80 104C80 86 86 76 94 70L94 60C86 56 80 48 80 38C80 26 88 17 100 17Z'
+const ARM = 'M92 80C100 76 110 80 110 92C111 120 110 150 108 176C108 204 108 232 107 256C107 266 103 272 98 270C94 268 94 260 95 252C95 226 94 200 93 176C90 150 88 120 88 96C88 88 89 83 92 80Z'
+
+function profile() {
+  const svg = node('svg', {viewBox: '0 0 200 440', class: 'bm-face bm-side', 'aria-hidden': 'true'})
+  svg.append(node('path', {d: PROFILE, class: 'bm-outline'}), node('path', {d: PROFILE, class: 'bm-skin'}),
+    node('path', {d: ARM, class: 'bm-skin bm-arm'}))
   return svg
+}
+
+function figure(name, shapes, cues, {style, onTap}) {
+  const id = 'bm' + ++uid
+  const svg = node('svg', {viewBox: '0 0 200 440', class: 'bm-face bm-' + name.toLowerCase(), 'aria-label': name})
+  const defs = node('defs')
+  // cylinder shading: light in the middle, darker toward the sides, so the figure reads as a body
+  const grad = node('linearGradient', {id: id + 's', x1: 0, x2: 200, y1: 0, y2: 0, gradientUnits: 'userSpaceOnUse'})
+  for (const [o, a] of [[0, .34], [.22, .1], [.42, 0], [.58, 0], [.78, .1], [1, .34]]) grad.append(node('stop', {offset: o, 'stop-color': '#000', 'stop-opacity': a}))
+  const clip = node('clipPath', {id: id + 'c'})
+  for (const flip of [false, true]) { const g = node('g', flip ? {transform: 'translate(200 0) scale(-1 1)'} : {}); for (const d of SILHOUETTE) g.append(node('path', {d})); clip.append(g) }
+  defs.append(grad, clip); svg.append(defs)
+
+  // Outline first, then fill both halves over it, so no seam shows down the middle.
+  for (const cls of ['bm-outline', 'bm-skin'])
+    for (const flip of [false, true]) {
+      const g = node('g', flip ? {transform: 'translate(200 0) scale(-1 1)'} : {})
+      for (const d of SILHOUETTE) g.append(node('path', {d, class: cls}))
+      svg.append(g)
+    }
+  for (const flip of [false, true]) {
+    const side = node('g', flip ? {transform: 'translate(200 0) scale(-1 1)'} : {})
+    for (const [muscle, d] of Object.entries(shapes)) {
+      const s = style(muscle) || {}
+      const p = node('path', {d, class: 'bm-muscle', 'data-muscle': muscle, fill: s.fill || 'var(--bm-idle)'})
+      if (s.stroke) p.setAttribute('stroke', s.stroke)
+      if (s.opacity != null) p.setAttribute('fill-opacity', s.opacity)
+      const t = node('title'); t.textContent = s.title || LABEL[muscle]; p.append(t)
+      if (onTap) {
+        p.setAttribute('tabindex', flip ? '-1' : '0'); p.setAttribute('role', 'button')
+        p.setAttribute('aria-label', `${s.title || LABEL[muscle]} (${name.toLowerCase()})`)
+        if (s.pressed != null) p.setAttribute('aria-pressed', s.pressed)
+        p.addEventListener('click', e => { if (!p.closest('.bm3d')?.dragged) onTap(muscle) })
+        p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(muscle) } })
+      }
+      side.append(p)
+    }
+    svg.append(side)
+  }
+  const cue = node('g', {class: 'bm-cue', 'pointer-events': 'none'})
+  for (const [tag, at] of cues) cue.append(node(tag, at))
+  const shade = node('rect', {x: 0, y: 0, width: 200, height: 440, fill: `url(#${id}s)`, 'clip-path': `url(#${id}c)`, 'pointer-events': 'none'})
+  svg.append(cue, shade)
+  return svg
+}
+
+/**
+ * A body you can turn: one figure in 3D, front with a face, back with hair and spine.
+ * Drag or swipe to rotate, or use the Front / Back control. style(muscle) -> {fill, opacity?, title?, pressed?}.
+ * side: 'front' | 'back' | 'auto' (auto shows the side with more highlighted muscles).
+ */
+export function bodyMap({style, onTap, compact = false, label = 'Body map', side = 'auto', key = null}) {
+  if (key && lastSide.has(key)) side = lastSide.get(key)
+  const wrap = document.createElement('div')
+  wrap.className = 'bm3d' + (compact ? ' compact' : '')
+  wrap.setAttribute('role', onTap ? 'group' : 'img'); wrap.setAttribute('aria-label', label)
+  const stage = document.createElement('div'); stage.className = 'bm-stage'
+  stage.append(figure('Front', FRONT, FACE, {style, onTap}), figure('Back', BACK, NAPE, {style, onTap}), profile())
+
+  if (side === 'auto') {
+    const lit = shapes => Object.keys(shapes).filter(m => { const s = style(m) || {}; return s.fill && (s.opacity ?? 1) > .5 }).length
+    side = lit(BACK) > lit(FRONT) ? 'back' : 'front'
+  }
+  let angle = side === 'back' ? 180 : 0
+  const seg = document.createElement('div'); seg.className = 'bm-seg'
+  const btn = Object.fromEntries(['Front', 'Back'].map(n => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = n
+    b.onclick = () => turn(n === 'Front' ? 0 : 180, true); seg.append(b); return [n, b]
+  }))
+  const faces = [...stage.children]
+  const apply = a => {
+    angle = a
+    stage.style.transform = `rotateY(${a}deg)`
+    // crossfade to the side profile around a quarter turn, so no flat edge or cross-section shows
+    const sin = Math.abs(Math.sin(a * Math.PI / 180)), side = Math.min(1, Math.max(0, (sin - .8) / .15))
+    faces[0].style.opacity = faces[1].style.opacity = 1 - side
+    faces[2].style.opacity = side
+    const back = (((Math.round(a / 180) % 2) + 2) % 2) === 1
+    wrap.classList.toggle('show-back', back)
+    btn.Front.setAttribute('aria-pressed', !back); btn.Back.setAttribute('aria-pressed', back)
+    faces[0].setAttribute('aria-hidden', back); faces[1].setAttribute('aria-hidden', !back)
+    return back
+  }
+  let raf = 0
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const turn = (target, animate) => {
+    cancelAnimationFrame(raf)
+    const done = () => { const back = apply(target); if (key) lastSide.set(key, back ? 'back' : 'front') }
+    if (!animate || reduce) return done()
+    const from = angle, t0 = performance.now(), ms = 550
+    const step = t => {
+      const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3)
+      if (k < 1) { apply(from + (target - from) * e); raf = requestAnimationFrame(step) } else done()
+    }
+    raf = requestAnimationFrame(step)
+  }
+  turn(angle, false)
+
+  // drag / swipe to rotate; a tap still selects a muscle
+  let x0 = null, a0 = 0
+  wrap.addEventListener('pointerdown', e => { x0 = e.clientX; a0 = angle; wrap.dragged = false })
+  wrap.addEventListener('pointermove', e => {
+    if (x0 == null) return
+    const dx = e.clientX - x0
+    if (!wrap.dragged && Math.abs(dx) < 8) return
+    if (!wrap.dragged) { wrap.dragged = true; try { wrap.setPointerCapture(e.pointerId) } catch {} }
+    e.preventDefault(); cancelAnimationFrame(raf); apply(a0 + dx * 0.9)
+  })
+  const end = () => {
+    if (x0 == null) return
+    x0 = null
+    if (wrap.dragged) { turn(Math.round(angle / 180) * 180, true); setTimeout(() => { wrap.dragged = false }, 0) }
+  }
+  wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end)
+
+  wrap.append(seg, stage)
+  return wrap
 }
 
 export const bodyLabel = m => LABEL[m] || m

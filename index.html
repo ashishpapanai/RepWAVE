@@ -40,16 +40,30 @@ ol li{margin-bottom:4px}
 .footnote{font-size:13px;color:var(--label-2);margin:6px 16px 0}
 
 /* body map */
-.bodymap{display:block;width:100%;max-width:420px;margin:4px auto}
-.bodymap.compact{max-width:240px;margin:10px 0 4px}
+.bm3d{max-width:300px;margin:4px auto;perspective:1100px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.bm3d.compact{max-width:190px;margin:10px 0 4px}
+.bm-seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;width:160px;margin:0 auto 8px}
+.bm3d.compact .bm-seg{margin-left:0;width:140px}
+.bm-seg button{flex:1;min-height:30px;padding:2px 8px;border-radius:7px;background:transparent;color:var(--label);font-size:13px;font-weight:500}
+.bm-seg button[aria-pressed=true]{background:var(--card);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
+:root[data-theme=dark] .bm-seg button[aria-pressed=true]{background:#636366}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .bm-seg button[aria-pressed=true]{background:#636366}}
+.bm-stage{position:relative;aspect-ratio:200/440;transform-style:preserve-3d;cursor:grab}
+.bm-stage:active{cursor:grabbing}
+.bm-face{position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.bm-back{transform:rotateY(180deg)}
+.bm-side{transform:rotateY(90deg);backface-visibility:visible;-webkit-backface-visibility:visible;pointer-events:none}
+.bm-arm{stroke:var(--separator-strong);stroke-width:1.2;filter:brightness(.96)}
+.bm3d:not(.show-back) .bm-back,.bm3d.show-back .bm-front{pointer-events:none}
 .bm-outline{fill:none;stroke:var(--separator-strong);stroke-width:2}
 .bm-skin{fill:var(--skin)}
 .bm-muscle{stroke:var(--card);stroke-width:1.4;transition:fill .15s,fill-opacity .15s}
-.bodymap{--bm-idle:var(--muscle-idle)}
-.bodymap[role=group] .bm-muscle{cursor:pointer}
-.bodymap[role=group] .bm-muscle:hover{fill-opacity:.75}
+.bm3d{--bm-idle:var(--muscle-idle)}
+.bm3d[role=group] .bm-muscle{cursor:pointer}
+.bm3d[role=group] .bm-muscle:hover{fill-opacity:.75}
 .bm-muscle:focus-visible{outline:none;stroke:var(--tint);stroke-width:3}
-.bm-cap{font:12px var(--sans);fill:var(--label-2)}
+.bm-cue{stroke:var(--label-2);stroke-width:1.3;stroke-linecap:round;fill:var(--label-2);opacity:.55}
+.bm-cue .bm-hair{fill:var(--label-2);stroke:none;opacity:.7}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;font-size:13px;color:var(--label-2)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
 .muscles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}

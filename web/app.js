@@ -210,7 +210,7 @@ function renderMuscles() {
     }
     fs.append(row); box.append(fs)
   }
-  $('musclesMap').replaceChildren(bodyMap({label: 'Tap muscles to select them',
+  $('musclesMap').replaceChildren(bodyMap({key: 'picker', label: 'Tap muscles to select them',
     style: m => {
       const on = prefs.muscles.includes(m), rec = recAll[m], tired = rec && rec.pct < READY
       const title = `${NAME[m] || m}${on ? ' · selected' : ''}${tired ? ` · ${rec.pct}% recovered, ready in about ${rec.readyIn} h` : ''}`
@@ -590,7 +590,7 @@ function renderLog() {
 }
 function renderRecovery() {
   const rec = recovery(sets, rows)
-  $('recoveryMap').replaceChildren(bodyMap({label: 'Estimated recovery by muscle',
+  $('recoveryMap').replaceChildren(bodyMap({key: 'recovery', label: 'Estimated recovery by muscle',
     style: m => {
       const r = rec[m]
       if (!r) return {fill: css('--green'), opacity: .35, title: `${NAME[m] || m} · not trained in 7 days`}
