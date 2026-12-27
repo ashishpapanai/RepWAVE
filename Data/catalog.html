@@ -2,35 +2,38 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Repwave · Exercise directory</title>
 <link rel="stylesheet" href="web/theme.css">
-<meta name="theme-color" content="#080C12">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="web/icon.svg" type="image/svg+xml">
 <style>
-body{max-width:1180px;margin:auto;padding:0 16px 24px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-strong{font-size:19px;letter-spacing:-.03em;display:flex;align-items:center;gap:10px}
-header nav{display:flex;gap:16px;font-size:14px;margin:0}
-h1{margin:24px 0 16px}
+body{max-width:1100px;margin:auto;padding:0 16px 24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;flex-wrap:wrap}
+strong{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px}
+header nav{display:flex;gap:18px;font-size:17px;margin:0}
+h1{margin:12px 0 14px}
 nav,main{display:flex;gap:12px}
-nav{flex-wrap:wrap;margin-bottom:16px}
+nav{flex-wrap:wrap;margin-bottom:12px}
 input{flex:2;min-width:190px}
 select{flex:1;min-width:128px}
-#summary{font:12px var(--mono);color:var(--ink-3);text-transform:uppercase;letter-spacing:.08em}
-aside{width:34%;height:68vh;overflow:auto;padding-right:4px}
-aside button{display:block;width:100%;margin:0 0 5px;text-align:left;background:var(--card);border-color:var(--line);font-weight:500}
-aside button.active{background:var(--raised);border-color:var(--cyan);color:var(--ink);box-shadow:inset 3px 0 0 var(--volt)}
-article{flex:1;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px;min-width:0}
-article h2{font-size:22px;margin:0 0 8px}
-article > p:first-of-type{font:12px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--ink-2)}
-article button{padding:6px 11px;margin:3px;font-size:14px;min-height:36px;border-radius:999px;background:transparent}
-section{background:var(--scope);border:1px solid var(--line);border-left:2px solid var(--cyan);border-radius:12px;padding:16px;margin-top:16px}
-section b{color:var(--volt);font-family:var(--mono);font-weight:500;font-size:13px;letter-spacing:.04em}
-section p{color:var(--ink-2)}
-li{margin-bottom:7px;color:var(--ink-2)}
+#summary{font-size:13px;color:var(--label-2);margin:0 4px 8px}
+aside{width:34%;height:70vh;overflow:auto;background:var(--card);border-radius:var(--radius);padding:4px 0}
+aside button{display:block;width:100%;margin:0;text-align:left;background:transparent;color:var(--label);font-weight:400;border-radius:0;border-bottom:.5px solid var(--separator);padding:11px 16px}
+aside button:last-child{border-bottom:none}
+aside button.active{background:var(--tint);color:#fff}
+article{flex:1;background:var(--card);border-radius:var(--radius);padding:20px;min-width:0}
+article h2{font-size:22px;font-weight:700;margin:0 0 6px}
+article > p:first-of-type{font-size:15px;color:var(--label-2)}
+article button{padding:6px 12px;margin:3px;font-size:15px;min-height:36px;border-radius:999px;font-weight:500}
+section{background:var(--card-2);border-radius:10px;padding:14px 16px;margin-top:16px}
+section b{color:var(--label);font-weight:600;font-size:15px}
+section p{color:var(--label-2);font-size:15px}
+h3{margin:20px 0 6px}
+li{margin-bottom:7px;color:var(--label);font-size:15px}
 ol{padding-left:20px}
 article small{display:block;margin-top:12px}
-@media(max-width:680px){main{display:block}aside{height:180px;width:100%;margin-bottom:14px}article{padding:16px}nav{gap:8px}}
+@media(max-width:680px){main{display:block}aside{height:200px;width:100%;margin-bottom:14px}article{padding:16px}nav{gap:8px}}
 </style>
-<header><strong><svg width="30" height="30" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="10" fill="#151F2E" stroke="#2A3A52"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#D4FF00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Repwave<span class="status">[ <b>OFFLINE</b> · CATALOG ]</span></strong><nav><a href="./">App</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav></header>
+<header><strong><svg width="30" height="30" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="9" fill="#34C759"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Repwave<span class="status">Catalog</span></strong><nav><a href="./">App</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav></header>
 <h1>Exercise library</h1>
 <nav id="filters"><input id="query" placeholder="Search exercises or muscles" aria-label="Search">
 <select id="gear" aria-label="Equipment"><option value="">All equipment</option></select>

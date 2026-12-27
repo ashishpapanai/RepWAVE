@@ -115,7 +115,7 @@ export function initPlan({$, el, toast, rows, startRoutine, train}) {
     const logged = (() => { try { return (JSON.parse(localStorage.getItem('repwave')) || []).length } catch { return 0 } })()
     const age = data.lastBackup ? (Date.now() - Date.parse(data.lastBackup)) / 864e5 : Infinity
     $('backupState').textContent = data.lastBackup ? `LAST BACKUP · ${new Date(data.lastBackup).toLocaleDateString()}` : 'NO BACKUP YET'
-    $('backupState').style.color = logged && age > 7 ? 'var(--crimson)' : 'var(--ink-3)'
+    $('backupState').style.color = logged && age > 7 ? 'var(--red)' : 'var(--label-3)'
     if (logged && age > 7) $('backupState').textContent += ` · ${logged} sets only on this device`
 
     // favorites

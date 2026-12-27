@@ -1,53 +1,52 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Repwave · Motion simulator</title>
-<meta name="theme-color" content="#080C12">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="web/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="web/theme.css">
 <style>
-header,main{width:min(1160px,100%);margin:auto;padding:0 16px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header,main{width:min(1100px,100%);margin:auto;padding:0 16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;flex-wrap:wrap}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-strong{font-size:19px;letter-spacing:-.03em;display:flex;align-items:center;gap:10px}
-header nav{display:flex;gap:16px;font-size:14px}
-.title{margin:24px 0 18px}
+strong{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px}
+header nav{display:flex;gap:18px;font-size:17px}
+.title{margin:12px 0 14px}
 .title h1{margin:0}
-.grid{display:grid;grid-template-columns:2.35fr 1fr;gap:16px}
-section,aside,article{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;min-width:0}
-section{position:relative;background:linear-gradient(180deg,var(--raised),var(--card));border-color:var(--line-strong);display:flex;flex-direction:column;justify-content:space-between}
-section::before,section::after{content:"";position:absolute;width:12px;height:12px}
-section::before{top:-1px;left:-1px;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan);border-top-left-radius:var(--radius)}
-section::after{bottom:-1px;right:-1px;border-bottom:2px solid var(--cyan);border-right:2px solid var(--cyan);border-bottom-right-radius:var(--radius)}
-.tag{color:var(--cyan);border-color:rgba(34,211,238,.35)}
-.stats{display:flex;margin:20px 0;gap:10%;font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3)}
-.stats b{display:block;color:var(--ink);font:700 34px var(--mono);font-variant-numeric:tabular-nums;margin-top:6px;letter-spacing:-.02em;text-transform:none}
-.stats div:first-child b{color:var(--volt);text-shadow:0 0 18px rgba(212,255,0,.25)}
-canvas{width:100%;height:240px;display:block;background:var(--scope);border:1px solid var(--line);border-radius:12px}
-.legend{display:flex;gap:18px;font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);flex-wrap:wrap;margin:14px 0}
-.legend span:before{content:'';display:inline-block;background:var(--c);height:3px;width:15px;vertical-align:middle;margin-right:6px}
+.grid{display:grid;grid-template-columns:2.2fr 1fr;gap:16px}
+section,aside,article{background:var(--card);border-radius:var(--radius);padding:18px;min-width:0}
+section{display:flex;flex-direction:column;justify-content:space-between}
+.tag{color:var(--label-2)}
+.stats{display:flex;margin:18px 0;gap:10%;font-size:13px;color:var(--label-2)}
+.stats b{display:block;color:var(--label);font:700 34px var(--rounded);font-variant-numeric:tabular-nums;margin-top:2px}
+.stats div:first-child b{color:var(--green)}
+canvas{width:100%;height:240px;display:block;background:var(--card-2);border-radius:10px}
+.legend{display:flex;gap:18px;font-size:13px;color:var(--label-2);flex-wrap:wrap;margin:14px 0}
+.legend span:before{content:'';display:inline-block;background:var(--c);height:3px;width:15px;vertical-align:middle;margin-right:6px;border-radius:2px}
 .legend span:last-child:before{height:8px;width:8px;border-radius:50%}
-section button{background:var(--volt);border:none;color:var(--volt-ink);min-width:104px;min-height:48px}
+section button{background:var(--tint);color:#fff;min-width:104px}
 input[type=range]{width:100%;margin:12px 0 0;cursor:pointer}
 section input[type=range]{margin:0;min-width:0;flex:1}
-aside label{display:block;margin:20px 0 0}
+aside label{display:block;margin:18px 0 0;color:var(--label)}
 select,input[type=number]{width:100%;margin-top:8px}
 output{float:right}
-hr{border:none;border-top:1px solid var(--line);margin:22px 0 0}
+hr{border:none;border-top:.5px solid var(--separator);margin:20px 0 0}
 article{margin:16px 0 50px}
 form{display:flex;align-items:end;gap:12px;margin:18px 0}
-form label{flex:1;min-width:0}
+form label{flex:1;min-width:0;color:var(--label)}
 form label:first-child{flex:2}
+form button{background:var(--tint);color:#fff}
 .scroll{overflow:auto}
-td button{padding:4px 8px;min-height:32px}
-#time{white-space:nowrap;font:12px var(--mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
-@media(max-width:850px){.grid{grid-template-columns:1fr}form{display:grid;grid-template-columns:1fr 1fr}form label:first-child{grid-column:span 2}section,aside,article{padding:16px}.stats{justify-content:space-between;gap:4px}.stats b{font-size:25px}.title{flex-wrap:wrap}canvas{height:200px}.legend{gap:10px}}
+td button{padding:4px 8px;min-height:32px;background:transparent;color:var(--red);font-weight:400}
+#time{white-space:nowrap;font:15px var(--rounded);color:var(--label-2);font-variant-numeric:tabular-nums}
+@media(max-width:850px){.grid{grid-template-columns:1fr}form{display:grid;grid-template-columns:1fr 1fr}form label:first-child{grid-column:span 2}section,aside,article{padding:16px}.stats{justify-content:space-between;gap:4px}.stats b{font-size:26px}.title{flex-wrap:wrap}canvas{height:200px}.legend{gap:10px}}
 </style>
-<header><strong><svg width="30" height="30" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="10" fill="#151F2E" stroke="#2A3A52"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#D4FF00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Repwave<span class="status">[ <b>SYNTHETIC</b> · 50Hz LOCAL ]</span></strong><nav><a href="./">App</a><a href="Directory.html">Catalog</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav></header>
+<header><strong><svg width="30" height="30" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="9" fill="#34C759"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Repwave<span class="status">Simulator</span></strong><nav><a href="./">App</a><a href="Directory.html">Catalog</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav></header>
 <main><div class="row title"><h1>Rep simulator</h1><button id="generate">↻ &nbsp; New waveform</button></div>
 <div class="grid"><section><div class="row"><h2>Wrist acceleration</h2><span class="tag">Synthetic · 50 Hz</span></div>
 <div class="stats"><div>Detected reps<b id="count"></b></div><div>Simulated reps<b id="truth"></b></div><div>Dominant axis<b id="axis"></b></div></div>
 <canvas aria-label="Acceleration in g over time with detected peaks"></canvas>
-<div class="legend"><span style="--c:#52627A">Raw</span><span style="--c:#22D3EE">Filtered</span><span style="--c:#F43F5E">Threshold</span><span style="--c:#D4FF00">Detected rep</span></div>
+<div class="legend"><span style="--c:var(--label-3)">Raw</span><span style="--c:var(--tint)">Filtered</span><span style="--c:var(--red)">Threshold</span><span style="--c:var(--green)">Detected rep</span></div>
 <div class="row"><button id="play">▶ &nbsp; Replay</button><input aria-label="Playback position" type="range" id="seek" min="0"><span id="time"></span></div></section>
 <aside><div class="row"><h2>Detector settings</h2><button id="reset">Reset</button></div>
 <label>Exercise<select id="exercise"></select></label>
@@ -108,14 +107,15 @@ function draw(){
  canvas.width=w*d;canvas.height=h*d;c.scale(d,d)
  const limit=Math.max(1.15,...raw.map(Math.abs)),X=i=>36+(w-53)*i/total,Y=v=>8+(h-38)*(1-v/limit)/2
  function line(points,color,width=1){c.beginPath();points.forEach(([x,y])=>c.lineTo(x,y));c.strokeStyle=color;c.lineWidth=width;c.stroke()}
- c.font='10px '+getComputedStyle(document.body).getPropertyValue('--mono');c.fillStyle='#52627A'
- for(let v=-1;v<=1;v+=.5){c.fillText(v+'g',0,Y(v)+4);line([[36,Y(v)],[w-17,Y(v)]],'rgba(255,255,255,0.06)')}
+ const V=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+ c.font='12px '+V('--sans');c.fillStyle=V('--label-2')
+ for(let v=-1;v<=1;v+=.5){c.fillText(v+'g',0,Y(v)+4);line([[36,Y(v)],[w-17,Y(v)]],V('--separator'))}
  c.textAlign='center'
  const ticks=w<500?4:8
- for(let i=0;i<=ticks;i++){const x=X(total*i/ticks);line([[x,8],[x,h-30]],'rgba(255,255,255,0.035)');c.fillText(+(total*i/ticks/50).toFixed(1)+'s',x,h-7)}
- c.setLineDash([5,5]);line([[36,Y(value('height'))],[w-17,Y(value('height'))]],'#F43F5E');c.setLineDash([])
- for(const a of [raw,filtered])line(a.slice(0,end+1).map((v,i)=>[X(i),Y(v)]),a===raw?'#2A3A52':'#22D3EE',a===raw?1:2.6)
- for(const {index:i} of visible){c.beginPath();c.arc(X(i),Y(filtered[i]),5,0,7);c.fillStyle='#D4FF00';c.shadowColor='#D4FF00';c.shadowBlur=10;c.fill();c.shadowBlur=0;c.strokeStyle='#0A1018';c.lineWidth=1.5;c.stroke()}
+ for(let i=0;i<=ticks;i++){const x=X(total*i/ticks);line([[x,8],[x,h-30]],V('--separator'));c.fillText(+(total*i/ticks/50).toFixed(1)+'s',x,h-7)}
+ c.setLineDash([5,5]);line([[36,Y(value('height'))],[w-17,Y(value('height'))]],V('--red'));c.setLineDash([])
+ for(const a of [raw,filtered])line(a.slice(0,end+1).map((v,i)=>[X(i),Y(v)]),a===raw?V('--label-3'):V('--tint'),a===raw?1:2.6)
+ for(const {index:i} of visible){c.beginPath();c.arc(X(i),Y(filtered[i]),5,0,7);c.fillStyle=V('--green');c.fill();c.strokeStyle=V('--card-2');c.lineWidth=1.5;c.stroke()}
 }
 $('controls').oninput=update
 $('exercise').onchange=()=>{$('lift').value=$('exercise').value;$('period').value=[2,2.4,2.8,2.2,3,1.8][$('exercise').selectedIndex];update()}

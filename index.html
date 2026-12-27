@@ -5,170 +5,163 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Repwave</title>
 <meta name="description" content="Count reps with your phone, find exercises with an on-device AI, and log workouts. Runs in your browser, no account.">
-<meta name="theme-color" content="#080C12">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="web/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="web/icon.svg">
 <link rel="stylesheet" href="web/theme.css">
 <style>
-body{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
-.topbar,main{width:min(1040px,100%);margin:auto;padding-left:16px;padding-right:16px}
-.card{margin:14px 0}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.topbar,main{width:min(760px,100%);margin:auto;padding-left:16px;padding-right:16px}
+.topbar{padding-top:env(safe-area-inset-top)}
+.card{margin:10px 0 22px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .spread{justify-content:space-between}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media(max-width:720px){.grid2{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.grid2{grid-template-columns:1fr}}
 label{display:block}
-label>input,label>select{display:block;width:100%;margin-top:6px;font-weight:400;color:var(--ink)}
+label>input,label>select{display:block;width:100%;margin-top:6px;color:var(--label)}
+.lead{font-size:17px;color:var(--label-2);margin:0 0 18px}
 .ask{display:flex;gap:8px}
 .ask input{flex:1}
-.result{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
-.result h2{font-size:20px}
-.bar{height:4px;border-radius:2px;background:var(--raised);overflow:hidden;margin-top:8px}
-.bar i{display:block;height:100%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);width:0}
-.warn{color:var(--crimson)}
-.bodymap{display:block;width:100%;max-width:440px;margin:6px auto 4px;--bm-idle:#1A2636}
-.bodymap.compact{max-width:260px;margin:10px 0 4px}
-.bm-outline{fill:none;stroke:var(--line-strong);stroke-width:2.6}
-.bm-skin{fill:#111A26}
-.bm-muscle{stroke:var(--bg);stroke-width:1.3;transition:fill .15s,fill-opacity .15s}
-.bodymap[role=group] .bm-muscle{cursor:pointer}
-.bodymap[role=group] .bm-muscle:hover{stroke:var(--cyan);stroke-width:1.6}
-.bm-muscle:focus-visible{outline:none;stroke:var(--cyan);stroke-width:2.4}
-.bm-cap{font:11px var(--mono);fill:var(--ink-3);letter-spacing:.12em}
-.legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;font:11px var(--mono);color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.muscles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px}
-.muscles fieldset{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10px;margin:0;min-width:0}
-.muscles legend{font:10.5px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3);padding:0 4px}
-.muscles .row{gap:6px}
-.muscles button.chip{min-height:34px;padding:5px 11px;font-size:13.5px}
-details summary{cursor:pointer;font-weight:600;color:var(--ink-2)}
-ol{padding-left:20px;margin:6px 0;color:var(--ink-2)}
+.result{border-top:.5px solid var(--separator);padding-top:14px;margin-top:14px}
+.result h2{font-size:22px;font-weight:700}
+.bar{height:4px;border-radius:2px;background:var(--fill);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:var(--tint);width:0;transition:width .2s}
+.warn{color:var(--red)}
+details summary{cursor:pointer;color:var(--tint);font-size:15px;list-style:none;min-height:32px;display:flex;align-items:center}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"›";margin-left:6px;transition:transform .2s;display:inline-block}
+details[open] summary::after{transform:rotate(90deg)}
+ol{padding-left:20px;margin:6px 0;color:var(--label-2);font-size:15px}
 ol li{margin-bottom:4px}
+.section-title{font-size:13px;color:var(--label-2);text-transform:uppercase;margin:0 16px 6px}
+.footnote{font-size:13px;color:var(--label-2);margin:6px 16px 0}
 
-/* ---------- active train card ---------- */
-.live{position:relative;background:linear-gradient(180deg,var(--raised),var(--card));border-color:var(--line-strong)}
-.live::before,.live::after{content:"";position:absolute;width:12px;height:12px;pointer-events:none}
-.live::before{top:-1px;left:-1px;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan);border-top-left-radius:var(--radius)}
-.live::after{bottom:-1px;right:-1px;border-bottom:2px solid var(--cyan);border-right:2px solid var(--cyan);border-bottom-right-radius:var(--radius)}
-.live .corner-tr,.live .corner-bl{position:absolute;width:12px;height:12px;pointer-events:none}
-.live .corner-tr{top:-1px;right:-1px;border-top:2px solid var(--cyan);border-right:2px solid var(--cyan);border-top-right-radius:var(--radius)}
-.live .corner-bl{bottom:-1px;left:-1px;border-bottom:2px solid var(--cyan);border-left:2px solid var(--cyan);border-bottom-left-radius:var(--radius)}
+/* body map */
+.bodymap{display:block;width:100%;max-width:420px;margin:4px auto}
+.bodymap.compact{max-width:240px;margin:10px 0 4px}
+.bm-outline{fill:none;stroke:var(--separator-strong);stroke-width:2}
+.bm-skin{fill:var(--skin)}
+.bm-muscle{fill:var(--muscle-idle);stroke:var(--card);stroke-width:1.4;transition:fill .15s,fill-opacity .15s}
+.bodymap{--bm-idle:var(--muscle-idle)}
+.bodymap[role=group] .bm-muscle{cursor:pointer}
+.bodymap[role=group] .bm-muscle:hover{fill-opacity:.75}
+.bm-muscle:focus-visible{outline:none;stroke:var(--tint);stroke-width:3}
+.bm-cap{font:12px var(--sans);fill:var(--label-2)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;font-size:13px;color:var(--label-2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
+.muscles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}
+.muscles fieldset{border:none;padding:0;margin:0;min-width:0}
+.muscles legend{font-size:13px;color:var(--label-2);padding:0;margin-bottom:6px}
+.muscles .row{gap:6px}
+
+/* train */
+.live{padding:18px 16px}
+.live .corner-tr,.live .corner-bl{display:none}
 .title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.title-row h2{font-size:22px;margin:2px 0 6px}
-.eyebrow{font:11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3)}
-#tCue{color:var(--ink-2);font-size:14px;margin:8px 0 14px}
-
-.seg{display:inline-flex;background:var(--scope);border:1px solid var(--line-strong);border-radius:999px;padding:3px;gap:2px}
-.seg button{border:none;border-radius:999px;background:transparent;color:var(--ink-2);min-height:36px;padding:6px 14px;font-weight:600}
-.seg button:hover{color:var(--ink)}
-.seg button[aria-pressed=true]{background:var(--volt);color:var(--volt-ink)}
-
-.strap{display:flex;gap:14px;align-items:center;background:var(--scope);border:1px solid var(--line);border-left:2px solid var(--volt);border-radius:12px;padding:12px 14px;margin:14px 0}
-.strap svg{width:132px;flex:none}
-.strap b{color:var(--volt);font-size:14px}
-.strap p{color:var(--ink-2);font-size:13.5px;margin:4px 0 8px}
-.check{display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink-2);font-size:13px}
-.check input{width:auto;margin:0}
-@media(max-width:420px){.strap{align-items:flex-start}.strap svg{width:84px;margin-top:4px}}
-
-.split{display:grid;grid-template-columns:minmax(210px,260px) 1fr;gap:16px;align-items:stretch}
+.title-row h2{font-size:22px;font-weight:700;margin:0 0 6px}
+.eyebrow{font-size:13px;color:var(--label-2)}
+#tMeta .tag{font-size:12px}
+#tCue{color:var(--label-2);font-size:15px;margin:8px 0 14px}
+.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;gap:0;width:100%;max-width:360px}
+.seg button{flex:1;border-radius:7px;background:transparent;color:var(--label);min-height:32px;padding:4px 12px;font-weight:500;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
+:root[data-theme=dark] .seg button[aria-pressed=true]{background:#636366}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-pressed=true]{background:#636366}}
+.strap{display:flex;gap:14px;align-items:center;background:var(--card-2);border-radius:10px;padding:12px 14px;margin:14px 0}
+.strap svg{width:120px;flex:none}
+.strap b{font-size:15px;font-weight:600}
+.strap p{color:var(--label-2);font-size:15px;margin:4px 0 8px}
+.check{display:flex;gap:12px;align-items:center;justify-content:space-between;color:var(--label);font-size:15px}
+@media(max-width:420px){.strap{align-items:flex-start}.strap svg{width:76px;margin-top:4px}}
+.split{display:grid;grid-template-columns:minmax(200px,240px) 1fr;gap:16px;align-items:stretch}
+.gauge{position:relative;aspect-ratio:1;max-width:220px;width:100%;margin:auto;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) calc(var(--p,0)*1%),var(--green-soft) 0);transition:--p .3s}
+.gauge::before{content:"";position:absolute;inset:16px;border-radius:50%;background:var(--card)}
+.gauge::after{display:none}
+.gauge.pulse{animation:pulse .35s ease-out}
+@keyframes pulse{0%{transform:scale(1)}40%{transform:scale(1.035)}100%{transform:scale(1)}}
+.gauge-inner{text-align:center;z-index:1}
+.big{font:700 clamp(64px,17vw,86px)/1 var(--rounded);font-variant-numeric:tabular-nums;color:var(--label)}
+.gauge small{font-size:15px;color:var(--label-2)}
+.readout{display:flex;justify-content:space-between;gap:10px;margin-top:12px;font-size:15px;color:var(--label-2);font-variant-numeric:tabular-nums}
+.readout #tTimer{color:var(--label);font-family:var(--rounded)}
+.scope{background:var(--card-2);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:200px}
+.scope-head{display:flex;justify-content:space-between;padding:8px 12px;font-size:13px;color:var(--label-2)}
+.scope-head b{font-weight:600;color:var(--label)}
+canvas#wave{width:100%;flex:1;min-height:150px;display:block}
+.scope-foot{display:flex;gap:16px;padding:6px 12px 10px;font-size:12px;color:var(--label-2)}
+.scope-foot span::before{content:"";display:inline-block;width:12px;height:0;border-top:2px dashed var(--red);margin-right:6px;vertical-align:3px}
+.scope-foot .thr::before{width:8px;height:8px;border:none;border-radius:50%;background:var(--green);vertical-align:0}
+.tap{width:100%;flex:1;min-height:180px;font-size:20px;border-radius:10px;background:var(--fill);color:var(--label);font-weight:600}
+.tap:active{background:var(--green-soft)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.actions button{min-height:54px;font-size:17px;border-radius:14px}
+#tEnd{background:var(--red-soft);color:var(--red)}
+#tEnd:disabled{background:var(--fill);color:var(--label-2)}
+.settings{margin-top:12px}
+.handsfree{margin-top:14px;padding-top:12px;border-top:.5px solid var(--separator)}
 @media(max-width:720px){
   .live{display:flex;flex-direction:column}
   .split{display:contents}
-  .gauge-block{order:1;margin-top:12px}
+  .gauge-block{order:1;margin-top:14px}
   .actions{order:2}
+  .handsfree{order:2}
   .scope{order:3;margin-top:14px}
   .settings{order:4}
   .gauge{max-width:184px}
-  #train h1{font-size:22px;margin-top:16px}
 }
-.gauge{position:relative;aspect-ratio:1;max-width:240px;width:100%;margin:auto;border-radius:50%;display:grid;place-items:center;
-  background:radial-gradient(circle at 50% 50%,var(--scope) 58%,transparent 59%),conic-gradient(var(--line-strong) 0 100%);
-  box-shadow:inset 0 0 0 1px var(--line)}
-.gauge::after{content:"";position:absolute;inset:7%;border-radius:50%;border:1px dashed var(--line-strong)}
-.gauge.pulse{animation:pulse .5s ease-out}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(212,255,0,.55),inset 0 0 0 2px var(--volt)}100%{box-shadow:0 0 0 22px rgba(212,255,0,0),inset 0 0 0 1px var(--line)}}
-.gauge-inner{text-align:center;z-index:1}
-.big{font:700 clamp(68px,18vw,92px)/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.04em;color:var(--volt);text-shadow:0 0 24px rgba(212,255,0,.25)}
-.gauge small{font:11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
-.readout{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font:12px var(--mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
-.readout #tTimer{color:var(--ink)}
-.scope{background:var(--scope);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-height:200px}
-.scope-head{display:flex;justify-content:space-between;padding:8px 12px;font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line)}
-.scope-head b{color:var(--cyan);font-weight:500}
-.scope-head b::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 6px var(--cyan);margin-right:6px;vertical-align:1px}
-canvas#wave{width:100%;flex:1;min-height:150px;display:block}
-.scope-foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;padding:7px 12px;font:10.5px var(--mono);letter-spacing:.07em;color:var(--ink-3);border-top:1px solid var(--line)}
-.scope-foot .thr{color:var(--crimson)}
-.tap{width:100%;flex:1;min-height:180px;font-size:20px;border-radius:12px;background:var(--scope);color:var(--ink);border:1px dashed var(--line-strong)}
-.tap:active{background:var(--volt-soft);border-color:var(--volt)}
-
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
-.actions button{min-height:56px;font-size:16px;border-radius:14px}
-#tEnd:not(:disabled){border-color:var(--crimson);color:var(--crimson)}
-#tEnd:not(:disabled):hover{background:var(--crimson-soft)}
-.settings{margin-top:14px}
-.handsfree{margin-top:12px}
-@media(max-width:720px){.handsfree{order:2}}
-
 .fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
-.fields input{font-family:var(--mono)}
-.timer{font:700 64px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--cyan);text-shadow:0 0 20px var(--cyan-glow);margin:6px 0 12px}
+.fields input{font-variant-numeric:tabular-nums}
+.timer{font:600 60px/1 var(--rounded);font-variant-numeric:tabular-nums;color:var(--label);margin:6px 0 12px}
 
+/* lists */
 ul.plain{list-style:none;padding:0;margin:0}
-ul.plain li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 10px 12px 14px;border-top:1px solid var(--line);position:relative}
+ul.plain li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:.5px solid var(--separator);position:relative;min-height:44px}
 ul.plain li:first-child{border-top:none}
-.queue li.current{background:linear-gradient(90deg,var(--volt-soft),transparent 60%);border-radius:10px}
-.queue li.current::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--volt)}
-.queue .prog{font:12px var(--mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.queue li.current b{color:var(--tint)}
+.queue li.current::before{content:"";position:absolute;left:-16px;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--tint)}
+.queue .prog{font-size:13px;color:var(--label-2);font-variant-numeric:tabular-nums}
 .queue .dots{display:inline-flex;gap:3px;margin-left:8px;vertical-align:1px}
-.queue .dots i{width:14px;height:4px;border-radius:2px;background:var(--line-strong)}
-.queue .dots i.on{background:var(--volt)}
-.queue .acts{display:flex;gap:2px;flex:none}
-
-.scroll{overflow-x:auto}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
-.stats small{font:11px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3)}
-.stats b{display:block;font:700 26px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px}
-.stats div:first-child b{color:var(--volt)}
-@media(max-width:480px){.stats b{font-size:20px}}
-#chart{width:100%;height:150px;display:block}
-.bests b{font-family:var(--mono);color:var(--volt)}
-.recovery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:8px 16px;margin-top:12px}
-.rec small{font-size:11px}
-.rec{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;font-size:14px}
-.rec small{font:12px var(--mono);font-variant-numeric:tabular-nums}
-.rec .meter{grid-column:span 2;height:5px;border-radius:3px;background:var(--raised);overflow:hidden}
-.rec .meter i{display:block;height:100%;border-radius:3px}
-.summary{white-space:pre-wrap;font:13px/1.55 var(--mono);color:var(--ink-2);background:var(--scope);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
-.muscles button.chip.tired::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--crimson);margin-left:6px;vertical-align:1px}
-
-.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(8,12,18,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tabs button{position:relative;flex:1;max-width:200px;border:none;border-radius:0;background:none;color:var(--ink-3);font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
-.tabs button svg{width:22px;height:22px}
-.tabs button:hover{color:var(--ink-2)}
-.tabs button[aria-selected=true]{color:var(--cyan)}
-.tabs button[aria-selected=true]::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:2px;border-radius:0 0 2px 2px;background:var(--cyan);box-shadow:0 0 10px var(--cyan),0 0 2px var(--cyan)}
-[hidden]{display:none!important}
-.due{display:flex;justify-content:space-between;align-items:center;gap:12px;border-color:var(--volt);background:linear-gradient(90deg,var(--volt-soft),var(--card) 70%)}
-.privacy{border-left:2px solid var(--cyan)}
-.privacy ul{margin:8px 0 12px;padding-left:18px;color:var(--ink-2);font-size:14px}
-.privacy li{margin-bottom:4px}
-#reminders li.off b{color:var(--ink-3)}
+.queue .dots i{width:14px;height:4px;border-radius:2px;background:var(--fill-2)}
+.queue .dots i.on{background:var(--green)}
 .acts{display:flex;gap:2px;flex:none}
+.scroll{overflow-x:auto}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:22px}
+.stats div{background:var(--card);border-radius:var(--radius);padding:12px 14px}
+.stats small{font-size:13px;color:var(--label-2)}
+.stats b{display:block;font:700 26px var(--rounded);font-variant-numeric:tabular-nums;margin-top:2px}
+@media(max-width:480px){.stats b{font-size:22px}}
+#chart{width:100%;height:150px;display:block}
+.bests b{font-family:var(--rounded);font-variant-numeric:tabular-nums}
+.recovery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px 16px;margin-top:12px}
+.rec{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;font-size:15px}
+.rec small{font-size:13px;font-variant-numeric:tabular-nums}
+.rec .meter{grid-column:span 2;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}
+.rec .meter i{display:block;height:100%;border-radius:2px}
+.summary{white-space:pre-wrap;font:15px/1.5 var(--sans);color:var(--label);background:var(--card-2);border-radius:10px;padding:12px;margin:12px 0}
+.due{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.privacy ul{margin:8px 0 12px;padding-left:18px;color:var(--label-2);font-size:15px}
+.privacy li{margin-bottom:4px}
+#reminders li.off b{color:var(--label-2)}
 .remform{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-top:10px}
 @media(max-width:560px){.remform{grid-template-columns:1fr 1fr}.remform label:first-child{grid-column:span 2}}
-.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--raised);border:1px solid var(--line-strong);color:var(--ink);padding:10px 16px;border-radius:12px;font-size:14px;z-index:9;max-width:calc(100% - 32px);box-shadow:0 8px 30px rgba(0,0,0,.5)}
+
+/* tab bar: translucent material, navigation only */
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--separator);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{position:relative;flex:1;max-width:180px;border:none;border-radius:0;background:none;color:var(--label-2);font-size:10px;font-weight:500;min-height:50px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;letter-spacing:.01em}
+.tabs button svg{width:25px;height:25px}
+.tabs button[aria-selected=true]{color:var(--tint)}
+[hidden]{display:none!important}
+.toast{position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--card-2);color:var(--label);padding:12px 18px;border-radius:14px;font-size:15px;z-index:9;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.18)}
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="row" style="gap:12px">
-    <div class="logo"><svg width="30" height="30" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="10" fill="#151F2E" stroke="#2A3A52"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#D4FF00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Repwave</div>
-    <span class="status">[ <b>OFFLINE</b> · 50Hz LOCAL ]</span>
+    <div class="logo"><svg width="28" height="28" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="9" fill="#34C759"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Repwave</div>
+    <span class="status">Works offline</span>
   </div>
   <nav><a href="Directory.html">Catalog</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav>
 </header>
@@ -177,8 +170,8 @@ ul.plain li:first-child{border-top:none}
 <div class="card due" id="dueBanner" hidden role="alert"></div>
 <!-- COACH -->
 <section id="coach" data-tab>
-  <h1>Train smarter. Count every rep.</h1>
-  <p class="muted">Find an exercise, build a session, count reps with your phone and keep a log. Nothing leaves this device.</p>
+  <h1>Coach</h1>
+  <p class="lead">Find an exercise, build a session, count reps with your phone. Nothing leaves this device.</p>
 
   <div class="card">
     <h2>Find an exercise</h2>
@@ -188,7 +181,7 @@ ul.plain li:first-child{border-top:none}
   </div>
 
   <div class="card">
-    <div class="row spread"><h2 style="margin:0">On-device AI</h2><span class="tag cyan" id="aiState">Not loaded</span></div>
+    <div class="row spread"><h2 style="margin:0">On-device AI</h2><span class="tag" id="aiState">Not loaded</span></div>
     <p class="muted">When several exercises match, a small language model (Qwen2.5 0.5B, about 491 MB) runs in this tab and picks the best one. It can only choose from the catalog, so it never invents exercises or advice. Downloaded once, then cached for offline use.</p>
     <div class="bar" id="aiBar" hidden><i></i></div>
     <div class="row" style="margin-top:12px"><button id="aiLoad">Download and load model</button><button class="ghost danger" id="aiRemove" hidden>Remove model</button></div>
@@ -200,10 +193,10 @@ ul.plain li:first-child{border-top:none}
     <div class="row" id="gear" style="margin:6px 0 14px;gap:6px"></div>
     <h3>Quick focus</h3>
     <div class="row" id="focus" style="gap:6px"></div>
-    <h3>Muscles <span id="muscleCount" style="color:var(--cyan)"></span></h3>
+    <h3>Muscles <span id="muscleCount" style="color:var(--tint)"></span></h3>
     <p class="muted" style="font-size:13px;margin:0 0 4px">Tap muscles on the body or the list.</p>
     <div id="musclesMap"></div>
-    <div class="legend" id="pickLegend"><span><i style="background:var(--volt)"></i>Selected</span><span><i style="background:var(--crimson);opacity:.6"></i>Recovering</span><span><i style="background:#1A2636;border:1px solid var(--line-strong)"></i>Not selected</span></div>
+    <div class="legend" id="pickLegend"><span><i style="background:var(--tint)"></i>Selected</span><span><i style="background:var(--orange);opacity:.6"></i>Recovering</span><span><i style="background:var(--muscle-idle)"></i>Not selected</span></div>
     <details style="margin-top:10px"><summary style="font-size:14px">Muscle list</summary><div class="muscles" id="muscles" style="margin-top:10px"></div></details>
     <div class="grid2" style="margin-top:14px">
       <label>Time (min)<select id="minutes"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
@@ -221,7 +214,7 @@ ul.plain li:first-child{border-top:none}
     <span class="corner-tr"></span><span class="corner-bl"></span>
     <div class="title-row">
       <div style="min-width:0">
-        <span class="eyebrow">Current exercise</span>
+        <span class="eyebrow">Now</span>
         <h2 id="tName">Pick an exercise</h2>
         <div id="tMeta"></div>
       </div>
@@ -238,17 +231,17 @@ ul.plain li:first-child{border-top:none}
         <path d="M110 38C118 35 126 35 131 38L131 60C126 63 118 63 110 60Z" fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5"/>
         <g fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5"><rect x="127" y="37" width="22" height="6" rx="3"/><rect x="128" y="43.5" width="25" height="6" rx="3"/><rect x="128" y="50" width="23" height="6" rx="3"/><rect x="127" y="56" width="18" height="5.5" rx="2.75"/></g>
         <path d="M116 39C119 31 126 26 133 25C136 25 137 28 135 30C130 33 126 36 124 40" fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5" stroke-linejoin="round"/>
-        <rect x="38" y="28" width="52" height="42" rx="6" fill="#151F2E" stroke="#22D3EE" stroke-width="1.5"/>
-        <path d="M38 34h52M38 64h52" stroke="#2A3A52" stroke-width="2"/>
-        <rect x="44" y="34" width="40" height="30" rx="4" fill="#080C12" stroke="#2A3A52"/>
-        <path d="M49 51h5l3-8 4 14 4-10 3 4h11" stroke="#D4FF00" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-        <path d="M100 22q10-8 20 0" stroke="#22D3EE" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-        <path d="M117 18l3 4-5 1" stroke="#22D3EE" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="38" y="28" width="52" height="42" rx="6" fill="#3A3A3C" stroke="#0A84FF" stroke-width="1.5"/>
+        <path d="M38 34h52M38 64h52" stroke="#636366" stroke-width="2"/>
+        <rect x="44" y="34" width="40" height="30" rx="4" fill="#1C1C1E" stroke="#636366"/>
+        <path d="M49 51h5l3-8 4 14 4-10 3 4h11" stroke="#30D158" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M100 22q10-8 20 0" stroke="#0A84FF" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M117 18l3 4-5 1" stroke="#0A84FF" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <div style="min-width:0">
         <b>Strap your phone on first</b>
         <p id="strapTip">Use an armband or sports strap on the forearm of the arm that moves, close to the wrist. A phone lying on the bench or loose in a pocket can't count reps.</p>
-        <label class="check"><input type="checkbox" id="speak"> Say each rep out loud</label>
+        <label class="check">Say each rep out loud <input type="checkbox" class="switch" id="speak"></label>
       </div>
     </div>
 
@@ -258,18 +251,18 @@ ul.plain li:first-child{border-top:none}
         <div class="readout"><span id="tStatus">Ready</span><span id="tTimer">0:00</span></div>
       </div>
       <div class="scope">
-        <div class="scope-head"><b>Live accelerometer</b><span id="scopeAxis">g · smoothed</span></div>
+        <div class="scope-head"><b>Motion</b><span id="scopeAxis">Live</span></div>
         <canvas id="wave" aria-label="Live acceleration"></canvas>
         <button class="tap" id="tapPad" hidden>Tap for each rep</button>
-        <div class="scope-foot"><span>AXIS: PRIMARY ENERGY · SMOOTHED · 50 Hz</span><span class="thr">COOLDOWN: 55% LIMIT</span></div>
+        <div class="scope-foot"><span>Rep threshold</span><span class="thr">Counted rep</span></div>
       </div>
     </div>
 
     <div class="actions">
-      <button class="volt" id="tStart">Start set</button>
-      <button id="tEnd" disabled>End set</button>
+      <button class="go" id="tStart">Start</button>
+      <button id="tEnd" disabled>End</button>
     </div>
-    <label class="check handsfree"><input type="checkbox" id="handsFree"> Hands-free: auto-save each set and start the next one after rest</label>
+    <label class="check handsfree"><span>Hands-free<br><small>Save each set and start the next after rest</small></span><input type="checkbox" class="switch" id="handsFree"></label>
     <details class="settings"><summary>Sensor settings</summary>
       <div class="grid2" style="margin-top:10px">
         <label>Threshold (g) <output id="thOut"></output><input type="range" id="th" min="0.05" max="0.8" step="0.01"></label>
@@ -316,7 +309,7 @@ ul.plain li:first-child{border-top:none}
     <p class="mono" id="backupState" style="font-size:12px;margin:0 0 10px"></p>
     <div class="row" style="gap:6px">
       <button class="primary" id="backup">Save backup</button>
-      <label class="ghost" style="color:var(--cyan);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Restore backup<input type="file" id="restore" accept=".json,application/json" hidden></label>
+      <label class="ghost" style="color:var(--tint);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Restore backup<input type="file" id="restore" accept=".json,application/json" hidden></label>
       <button class="ghost danger" id="wipe">Delete everything</button>
     </div>
   </div>
@@ -357,7 +350,7 @@ ul.plain li:first-child{border-top:none}
   <div class="card">
     <div class="row spread"><h2 style="margin:0">Muscle recovery</h2><span class="tag">Estimate · last 7 days</span></div>
     <div id="recoveryMap"></div>
-    <div class="legend"><span><i style="background:var(--volt)"></i>Ready</span><span><i style="background:var(--cyan)"></i>Recovering</span><span><i style="background:var(--crimson)"></i>Fatigued</span><span><i style="background:var(--volt);opacity:.3"></i>Not trained in 7 days</span></div>
+    <div class="legend"><span><i style="background:var(--green)"></i>Ready</span><span><i style="background:var(--orange)"></i>Recovering</span><span><i style="background:var(--red)"></i>Fatigued</span><span><i style="background:var(--green);opacity:.35"></i>Not trained in 7 days</span></div>
     <details style="margin-top:10px"><summary style="font-size:14px">Per muscle</summary><div class="recovery" id="recovery"></div></details>
     <p class="muted" style="font-size:13px;margin-top:10px">Estimated from your logged sets and RPE. Large muscles get up to 72 h, smaller ones 48 h. A rough guide, not a medical measure. Listen to your body.</p>
     <button class="ghost" id="trainRecovered">Build a session from recovered muscles</button>
@@ -389,7 +382,7 @@ ul.plain li:first-child{border-top:none}
   </div>
   <div class="card">
     <div class="row spread"><h2 style="margin:0">History</h2>
-      <div class="row" style="gap:4px"><button class="ghost" id="exportCsv">Export CSV</button><label class="ghost" style="color:var(--cyan);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Import CSV<input type="file" id="importCsv" accept=".csv,text/csv" hidden></label></div>
+      <div class="row" style="gap:4px"><button class="ghost" id="exportCsv">Export CSV</button><label class="ghost" style="color:var(--tint);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Import CSV<input type="file" id="importCsv" accept=".csv,text/csv" hidden></label></div>
     </div>
     <div class="scroll"><table><thead><tr><th>When</th><th>Exercise</th><th>Reps</th><th>kg</th><th>RPE</th><th></th></tr></thead><tbody id="history"></tbody></table></div>
     <p class="muted" id="emptyLog">No sets yet.</p>

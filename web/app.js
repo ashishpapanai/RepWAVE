@@ -58,10 +58,10 @@ function exerciseCard(hit, note) {
   if (r.primaryMuscles?.length) {
     const prim = r.primaryMuscles, sec = r.secondaryMuscles || []
     box.append(bodyMap({compact: true, label: 'Muscles worked: ' + [...prim, ...sec].join(', '),
-      style: m => prim.includes(m) ? {fill: css('--volt'), title: NAME[m] + ' · primary'} : sec.includes(m) ? {fill: css('--cyan'), opacity: .7, title: NAME[m] + ' · secondary'} : null}),
+      style: m => prim.includes(m) ? {fill: css('--tint'), title: NAME[m] + ' · primary'} : sec.includes(m) ? {fill: css('--tint'), opacity: .4, title: NAME[m] + ' · secondary'} : null}),
       el('div', {className: 'legend', style: 'justify-content:flex-start'},
-        el('span', {}, el('i', {style: 'background:var(--volt)'}), 'Primary'),
-        ...(sec.length ? [el('span', {}, el('i', {style: 'background:var(--cyan);opacity:.7'}), 'Secondary')] : [])))
+        el('span', {}, el('i', {style: 'background:var(--tint)'}), 'Primary'),
+        ...(sec.length ? [el('span', {}, el('i', {style: 'background:var(--tint);opacity:.4'}), 'Secondary')] : [])))
   }
   box.append(el('p', {textContent: r.cue}))
   if (r.motion) box.append(el('p', {className: 'muted', textContent: 'Wrist motion: ' + r.motion}))
@@ -212,7 +212,7 @@ function renderMuscles() {
     style: m => {
       const on = prefs.muscles.includes(m), rec = recAll[m], tired = rec && rec.pct < READY
       const title = `${NAME[m] || m}${on ? ' · selected' : ''}${tired ? ` · ${rec.pct}% recovered, ready in about ${rec.readyIn} h` : ''}`
-      return on ? {fill: css('--volt'), title, pressed: true} : tired ? {fill: css('--crimson'), opacity: .5, title, pressed: false} : {title, pressed: false}
+      return on ? {fill: css('--tint'), title, pressed: true} : tired ? {fill: css('--orange'), opacity: .55, title, pressed: false} : {title, pressed: false}
     },
     onTap: m => { prefs.muscles = prefs.muscles.includes(m) ? prefs.muscles.filter(x => x !== m) : [...prefs.muscles, m]; savePrefs(); renderMuscles() }}))
   $('muscleCount').textContent = `· ${prefs.muscles.length} selected`
@@ -263,8 +263,8 @@ function plan() {
   const list = el('ul', {className: 'plain'})
   for (const r of chosen) list.append(el('li', {},
     el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
-      el('span', {className: 'tag cyan', textContent: NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]}),
-      el('small', {className: 'mono', textContent: ` ${setsPer} × 8–12 · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
+      el('span', {className: 'tag tint', textContent: NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]}),
+      el('small', {textContent: ` ${setsPer} × 8–12 · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
     el('button', {className: 'ghost', textContent: 'Details', onclick: () => { show(r); $('answer').scrollIntoView({behavior: 'smooth'}) }})))
   out.replaceChildren(el('div', {className: 'result'}, list,
     ...notes.map(n => el('p', {className: 'muted', style: 'font-size:13.5px', textContent: n})),
@@ -325,7 +325,7 @@ function metaTags(r) {
   if (muscle) tags.push([REGION[muscle] || 'Upper body'])
   if (/one.?arm|one.?leg|single|alternat|unilateral|split squat|lunge|step.?up/i.test(r.name)) tags.push(['Unilateral'])
   if (r.equipment && r.equipment !== 'other') tags.push([r.equipment === 'body only' ? 'Bodyweight' : r.equipment])
-  tags.push(r.profile === 'manual' ? ['Manual count'] : [`Sensor · ${(+r.threshold).toFixed(2)} g`, 'cyan'])
+  tags.push(r.profile === 'manual' ? ['Tap to count'] : ['Sensor counting', 'tint'])
   return tags
 }
 function syncSliders() { $('thOut').textContent = (+th.value).toFixed(2); $('cdOut').textContent = (+cd.value).toFixed(2) }
@@ -358,41 +358,38 @@ function drawWave() {
   const W = c.width, H = c.height, thr = +th.value
   const max = Math.max(thr * 2.2, 0.3, ...wave.map(v => Math.abs(v) * 1.15))
   if (!W || !H) return
-  g.fillStyle = css('--scope'); g.fillRect(0, 0, W, H)
-  g.strokeStyle = 'rgba(255,255,255,0.045)'; g.lineWidth = 1
+  g.fillStyle = css('--card-2'); g.fillRect(0, 0, W, H)
+  g.strokeStyle = css('--separator'); g.globalAlpha = .35; g.lineWidth = 1
   for (let x = 0; x < W; x += 24 * d) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke() }
   for (let yy = 0; yy < H; yy += 24 * d) { g.beginPath(); g.moveTo(0, yy + .5); g.lineTo(W, yy + .5); g.stroke() }
+  g.globalAlpha = 1
   const y = v => H / 2 - (v / max) * (H / 2 - 8 * d)
-  g.strokeStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.moveTo(0, y(0)); g.lineTo(W, y(0)); g.stroke()
-  const crimson = css('--crimson')
-  g.setLineDash([6 * d, 5 * d]); g.strokeStyle = crimson; g.lineWidth = 1.5 * d
+  g.strokeStyle = css('--separator'); g.beginPath(); g.moveTo(0, y(0)); g.lineTo(W, y(0)); g.stroke()
+  const red = css('--red')
+  g.setLineDash([6 * d, 5 * d]); g.strokeStyle = red; g.lineWidth = 1.5 * d
   g.beginPath(); g.moveTo(0, y(thr)); g.lineTo(W, y(thr)); g.stroke()
   g.setLineDash([2 * d, 4 * d]); g.globalAlpha = .55; g.lineWidth = 1 * d
   g.beginPath(); g.moveTo(0, y(thr * .55)); g.lineTo(W, y(thr * .55)); g.stroke()
   g.setLineDash([]); g.globalAlpha = 1
-  g.font = `${10 * d}px ${css('--mono')}`; g.fillStyle = crimson; g.textAlign = 'right'
-  g.fillText(`THR ${thr.toFixed(2)} g`, W - 6 * d, y(thr) - 5 * d)
-  g.globalAlpha = .7; g.fillText('55%', W - 6 * d, y(thr * .55) - 4 * d); g.globalAlpha = 1
+  g.font = `${12 * d}px ${css('--sans')}`; g.fillStyle = red; g.textAlign = 'right'
+  g.fillText(`${thr.toFixed(2)} g`, W - 6 * d, y(thr) - 5 * d)
   if (wave.length > 1) {
-    const grad = g.createLinearGradient(0, 0, W, 0)
-    grad.addColorStop(0, css('--cyan')); grad.addColorStop(1, css('--volt'))
-    g.strokeStyle = grad; g.lineWidth = 2.2 * d; g.lineJoin = 'round'
-    g.shadowColor = 'rgba(34,211,238,0.55)'; g.shadowBlur = 8 * d
+    g.strokeStyle = css('--tint'); g.lineWidth = 2.5 * d; g.lineJoin = 'round'; g.lineCap = 'round'
     g.beginPath(); wave.forEach((v, i) => { const x = i / 249 * W; i ? g.lineTo(x, y(v)) : g.moveTo(x, y(v)) }); g.stroke()
-    g.shadowBlur = 0
     for (const i of peaks) {
       const x = i / 249 * W, py = y(wave[i])
-      g.fillStyle = css('--volt'); g.shadowColor = css('--volt'); g.shadowBlur = 10 * d
-      g.beginPath(); g.arc(x, py, 4.5 * d, 0, 7); g.fill(); g.shadowBlur = 0
-      g.strokeStyle = css('--scope'); g.lineWidth = 1.5 * d; g.stroke()
+      g.fillStyle = css('--green')
+      g.beginPath(); g.arc(x, py, 5 * d, 0, 7); g.fill()
+      g.strokeStyle = css('--card-2'); g.lineWidth = 2 * d; g.stroke()
     }
   } else {
-    g.fillStyle = css('--ink-3'); g.textAlign = 'center'; g.font = `${11 * d}px ${css('--mono')}`
-    g.fillText(running ? 'WAITING FOR MOTION…' : 'START A SET TO SEE LIVE MOTION', W / 2, H / 2 + 20 * d)
+    g.fillStyle = css('--label-2'); g.textAlign = 'center'; g.font = `${15 * d}px ${css('--sans')}`
+    g.fillText(running ? 'Waiting for motion…' : 'Start a set to see your motion', W / 2, H / 2 + 24 * d)
   }
 }
 let peaks = []
-function pulse() { const n = $('gauge'); n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse') }
+function ring() { $('gauge').style.setProperty('--p', Math.min(100, (+$('tCount').textContent || 0) / 12 * 100)) }
+function pulse() { const n = $('gauge'); ring(); n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse') }
 
 function onMotion(e) {
   if (!running || mode !== 'sensor') return
@@ -434,7 +431,7 @@ async function start() {
   // In sensor mode give the person time to strap the phone on before counting starts.
   armed = mode !== 'sensor'
   started = Date.now() + (armed ? 0 : COUNTDOWN * 1000); lastRep = started
-  $('tCount').textContent = '0'; $('tStatus').textContent = armed ? 'Tap each rep' : `Strap your phone on… ${COUNTDOWN}`
+  $('tCount').textContent = '0'; ring(); $('tStatus').textContent = armed ? 'Tap each rep' : `Strap your phone on… ${COUNTDOWN}`
   if (!armed) say('Strap your phone on')
   $('tStart').disabled = true; $('tEnd').disabled = false; $('review').hidden = true; stopRest()
   setMode(mode)
@@ -594,14 +591,14 @@ function renderRecovery() {
   $('recoveryMap').replaceChildren(bodyMap({label: 'Estimated recovery by muscle',
     style: m => {
       const r = rec[m]
-      if (!r) return {fill: css('--volt'), opacity: .3, title: `${NAME[m] || m} · not trained in 7 days`}
-      const fill = r.pct >= READY ? css('--volt') : r.pct >= 50 ? css('--cyan') : css('--crimson')
+      if (!r) return {fill: css('--green'), opacity: .35, title: `${NAME[m] || m} · not trained in 7 days`}
+      const fill = r.pct >= READY ? css('--green') : r.pct >= 50 ? css('--orange') : css('--red')
       return {fill, title: `${NAME[m] || m} · ${r.pct}% recovered${r.pct < READY ? `, ready in about ${r.readyIn} h` : ''}`}
     }}))
   const names = ORDER.slice().sort((a, b) => (rec[a]?.pct ?? 100) - (rec[b]?.pct ?? 100))
   $('recovery').replaceChildren(...names.map(m => {
     const r = rec[m], pct = r?.pct ?? 100
-    const color = pct >= READY ? css('--volt') : pct >= 50 ? css('--cyan') : css('--crimson')
+    const color = pct >= READY ? css('--green') : pct >= 50 ? css('--orange') : css('--red')
     const meter = el('div', {className: 'meter'}, el('i', {style: `width:${pct}%;background:${color}`}))
     return el('div', {className: 'rec'}, el('span', {textContent: NAME[m]}),
       el('small', {style: `color:${color}`, textContent: !r ? 'fresh' : pct >= READY ? `${pct}% · ready` : `${pct}% · ~${r.readyIn} h`}), meter)
@@ -639,14 +636,14 @@ function drawChart() {
   }
   const max = Math.max(...bins.map(b => b.v), 1), pad = 18 * d, bw = W / 14
   g.clearRect(0, 0, W, H)
-  g.font = `${10 * d}px ${css('--mono')}`; g.textAlign = 'center'
+  g.font = `${11 * d}px ${css('--sans')}`; g.textAlign = 'center'
   bins.forEach((b, i) => {
     const h = (H - pad * 2) * b.v / max
-    g.fillStyle = !b.v ? css('--line') : i === 13 ? css('--volt') : css('--cyan')
+    g.fillStyle = !b.v ? css('--separator') : css('--tint')
     g.beginPath(); g.roundRect(i * bw + bw * 0.18, H - pad - Math.max(h, 2 * d), bw * 0.64, Math.max(h, 2 * d), 3 * d); g.fill()
-    if (i % 2 === 1 || i === 13) { g.fillStyle = css('--ink-3'); g.fillText(b.day.getDate(), i * bw + bw / 2, H - 4 * d) }
+    if (i % 2 === 1 || i === 13) { g.fillStyle = css('--label-3'); g.fillText(b.day.getDate(), i * bw + bw / 2, H - 4 * d) }
   })
-  g.fillStyle = css('--ink-3'); g.textAlign = 'left'; g.fillText(Math.round(max).toLocaleString() + ' kg', 2 * d, 12 * d)
+  g.fillStyle = css('--label-3'); g.textAlign = 'left'; g.fillText(Math.round(max).toLocaleString() + ' kg', 2 * d, 12 * d)
 }
 addEventListener('resize', () => { if (!$('log').hidden) drawChart(); sizeCanvas($('wave')) })
 

@@ -5,7 +5,7 @@
   "start_url": "./#coach",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#080C12",
-  "theme_color": "#080C12",
+  "background_color": "#F2F2F7",
+  "theme_color": "#F2F2F7",
   "icons": [{"src": "web/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
 }

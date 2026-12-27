@@ -1,5 +1,13 @@
 # Repwave for Apple Watch and iPhone
 
+## Quick install on your own iPhone and Apple Watch
+
+1. Xcode > Settings > Accounts: add your Apple ID (a free account works; free installs expire after 7 days).
+2. Connect the iPhone by cable, unlock it, tap Trust, and turn on Settings > Privacy & Security > Developer Mode.
+3. Run `bash install.sh`. It downloads the framework if needed, signs with your team, gives the app a bundle ID unique to you and installs it.
+4. On the iPhone trust the developer under Settings > General > VPN & Device Management. The watch app installs from the Watch app (My Watch > Repwave).
+
+
 ## Install from source
 1. On a Mac with Xcode 26 or newer, install the watchOS SDK and XcodeGen (brew install xcodegen).
 2. In this Apple folder change APP_PREFIX in project.yml to a unique reverse-domain identifier. Run `bash setup.sh` (downloads and verifies the llama.cpp b6000 XCFramework, then runs XcodeGen) then `open Repwave.xcodeproj`.
