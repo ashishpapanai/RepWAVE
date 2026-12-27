@@ -176,6 +176,10 @@ struct History: View {
                     Text(item.exercise).bold()
                     Text(item.timestamp.formatted())
                     Text("\(item.reps) reps · \(item.weight_kg.formatted()) kg · RPE \(item.rpe.formatted())")
+                    if let avg = item.hr_avg {
+                        Label("avg \(Int(avg)) · peak \(Int(item.hr_max ?? avg)) bpm", systemImage: "heart.fill")
+                            .font(.footnote).foregroundStyle(.red)
+                    }
                     let url = URL.documentsDirectory.appendingPathComponent("motion-\(item.id).csv")
                     if FileManager.default.fileExists(atPath: url.path) {
                         ShareLink("Share motion CSV", item: url)

@@ -24,6 +24,11 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: RepWave
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_NSHealthShareUsageDescription: RepWave reads HRV and resting heart rate to tune your readiness. It stays on your iPhone.
+    entitlements:
+      path: Phone/Phone.entitlements
+      properties:
+        com.apple.developer.healthkit: true
     dependencies:
       - framework: llama.xcframework
         embed: true

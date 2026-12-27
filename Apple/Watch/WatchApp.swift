@@ -44,6 +44,10 @@ struct WorkoutBanner: View {
                     Spacer()
                     Text("\(workout.sets) set\(workout.sets == 1 ? "" : "s")").foregroundStyle(.secondary)
                 }
+                if let bpm = workout.bpm {
+                    Label("\(Int(bpm)) bpm", systemImage: "heart.fill").foregroundStyle(.red)
+                        .font(.system(.body, design: .rounded).monospacedDigit())
+                }
                 Button("Finish workout") { Task { await workout.finish() } }.tint(.red)
             }
         } else if !workout.message.isEmpty {

@@ -4,11 +4,11 @@ import * as ai from './coach.js'
 import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
+import {readiness as heartReadiness, advice as heartAdvice} from './hrv.js'
 import {drawCard, stats as dayStats, duration as fmtDuration} from './card.js'
 import {makeStrava} from './strava.js'
 import {shortlist, planPrompt, planGrammar, parsePlan, slots, swapOptions, swapPrompt, swapGrammar, parseSwap} from './ai-plan.js'
 import config from './config.js'
-import {makeLicence, lemonPost} from './licence.js'
 import {suggest as suggestWeight, GOALS} from './weights.js'
 import {makeCalibration, fit as fitCounter, KEEP as CALIB_SETS} from './calibrate.js'
 import {due as dueWorkouts} from './health.js'
@@ -951,6 +951,7 @@ setPlanMode(prefs.planMode === 'ai' ? 'ai' : 'smart')
 const MAJOR = ['chest', 'lats', 'middle back', 'shoulders', 'quadriceps', 'hamstrings', 'glutes', 'biceps', 'triceps', 'abdominals']
 const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 function renderHome() {
+  try { renderSupport() } catch {}
   const now = new Date(), h = now.getHours()
   $('hDate').textContent = now.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'})
   $('hHello').textContent = h < 5 ? 'Late session?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
@@ -962,11 +963,14 @@ function renderHome() {
   $('hTrain').onclick = () => go('train')
   if (!has) { $('hStart').textContent = 'Get started'; return }
   const rec = recovery(sets, rows)
-  const pct = Math.round(MAJOR.reduce((a, m) => a + (rec[m]?.pct ?? 100), 0) / MAJOR.length)
+  const heart = vitals && heartReadiness(vitals.hrv, vitals.rhr)
+  renderHeart(heart)
+  const pct = Math.round(MAJOR.reduce((a, m) => a + (rec[m]?.pct ?? 100), 0) / MAJOR.length * (heart?.factor ?? 1))
   $('hRing').style.setProperty('--p', pct); $('hPct').textContent = pct
   const ready = MAJOR.filter(m => (rec[m]?.pct ?? 100) >= READY), tired = MAJOR.filter(m => (rec[m]?.pct ?? 100) < READY)
   const list = a => a.slice(0, 3).map(m => NAME[m] || m).join(', ') + (a.length > 3 ? ` +${a.length - 3}` : '')
-  $('hWho').replaceChildren(el('b', {textContent: !tired.length ? 'Fully charged' : pct >= 65 ? 'Ready to train' : 'Take it easy'}), el('br'),
+  const low = heart && heart.factor < 1
+  $('hWho').replaceChildren(el('b', {textContent: low ? 'Go easier today' : !tired.length ? 'Fully charged' : pct >= 65 ? 'Ready to train' : 'Take it easy'}), el('br'),
     document.createTextNode(ready.length ? `Ready: ${list(ready)}` : 'Most muscles are still recovering'),
     ...(tired.length ? [el('br'), el('span', {style: 'opacity:.8', textContent: `Recovering: ${list(tired)}`})] : []))
   $('hStart').textContent = ready.length ? 'Plan today' : 'Plan a light day'
@@ -993,42 +997,30 @@ function renderHome() {
 }
 
 
-// ---------- licence (downloaded app only; the website is free) ----------
+// ---------- heart readiness (HRV + resting heart rate from Health Connect) ----------
+let vitals = null
+function renderHeart(h) {
+  $('hBody').hidden = !h
+  if (!h) return
+  const tag = $('hBodyTag'); tag.className = 'tag ' + h.status.split(' ')[0]
+  tag.textContent = {good: 'Recovered', normal: 'Normal', low: 'Lower than usual', 'very low': 'Well below usual'}[h.status]
+  $('hHrv').textContent = h.hrv; $('hHrvUsual').textContent = h.usualHrv
+  $('hRhr').textContent = h.rhr ?? '–'; $('hRhrUsual').textContent = h.usualRhr ?? '–'
+  $('hBodyText').textContent = heartAdvice[h.status] + (h.factor < 1 ? ` Readiness lowered ${Math.round((1 - h.factor) * 100)}%.` : '')
+}
+
+// ---------- voluntary support ----------
+// RepWave is free everywhere. After someone has used it for a while (20 sets), Home shows a small,
+// dismissible note with a link to chip in. Hidden for good once dismissed or tapped, and never shown
+// if no support link is configured.
 const native = !!window.Capacitor?.isNativePlatform?.()
-const licence = makeLicence({store: localStorage, post: lemonPost, config})
-function openLicence(force = false) {
-  const d = $('licDlg'), st = licence.state()
-  $('licLater').hidden = force
-  $('licTitle').textContent = st.status === 'expired' ? 'Your free week is over' : 'Unlock RepWave'
-  $('licMsg').textContent = ''
-  if (!d.open) d.showModal()
+function renderSupport() {
+  const url = config.supportUrl, seen = localStorage.getItem('repwave.support')
+  $('hSupport').hidden = !url || !!seen || sets.length < 20
+  if (url) $('hSupportGo').href = url
 }
-function renderLicence() {
-  if (!native) return
-  const st = licence.state()
-  $('licBar').hidden = st.status !== 'trial'
-  if (st.status === 'trial') $('licBarTitle').textContent = `Free trial · ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left`
-  if (st.status === 'expired') openLicence(true)
-}
-if (native) {
-  $('licBarBuy').onclick = () => openLicence()
-  $('licBuy').onclick = () => { const url = licence.checkoutUrl(); if (url) window.open(url, '_blank'); else toast('Checkout isn’t set up yet') }
-  $('licLater').onclick = () => $('licDlg').close()
-  // Expired: the dialog can't be dismissed with Escape or the back gesture.
-  $('licDlg').addEventListener('cancel', e => { if (licence.state().status === 'expired') e.preventDefault() })
-  $('licActivate').onclick = async () => {
-    const b = $('licActivate'); b.disabled = true; $('licMsg').style.color = ''; $('licMsg').textContent = 'Checking…'
-    try {
-      await licence.activate($('licKey').value, 'RepWave Android')
-      $('licDlg').close(); renderLicence(); toast('Unlocked for life. Thank you!')
-    } catch (e) { $('licMsg').style.color = 'var(--red)'; $('licMsg').textContent = e.message }
-    b.disabled = false
-  }
-  licence.recheck().then(renderLicence)
-  addEventListener('hashchange', renderLicence)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) renderLicence() })
-  renderLicence()
-}
+$('hSupportGo').onclick = () => { localStorage.setItem('repwave.support', 'opened'); setTimeout(renderSupport, 300) }
+$('hSupportX').onclick = () => { localStorage.setItem('repwave.support', 'hidden'); renderSupport() }
 
 
 // ---------- smart weights ----------
@@ -1113,6 +1105,13 @@ async function syncHealth(force = false) {
     } catch (e) { $('hcNote').textContent = 'Couldn’t save: ' + (e.message || e); break }
   }
 }
+async function loadVitals() {
+  try {
+    const v = await HC.readVitals({days: 31})
+    vitals = {hrv: v.hrv || [], rhr: v.rhr || []}
+    if (location.hash.slice(1).startsWith('home') || !location.hash) renderHome()
+  } catch {}
+}
 async function renderHealth() {
   if (!HC) return
   $('hcBox').hidden = false
@@ -1122,6 +1121,7 @@ async function renderHealth() {
       $('hcNote').textContent = a.status === 'update' ? 'Update Health Connect from the Play Store to use this.' : 'Health Connect isn’t available on this phone.'; return }
     if (prefs.hc && !a.granted) prefs.hc = false
     $('hcOn').checked = !!prefs.hc
+    if (prefs.hc && a.vitals) loadVitals()
   } catch {}
 }
 if (HC) {
@@ -1130,13 +1130,13 @@ if (HC) {
     try {
       const r = (await HC.availability()).granted ? {granted: true} : await HC.requestWrite()
       prefs.hc = !!r.granted; savePrefs(); $('hcOn').checked = prefs.hc
-      if (prefs.hc) { toast('Workouts will be saved to Health Connect'); syncHealth() }
+      if (prefs.hc) { toast('Connected to Health Connect'); syncHealth(); if (r.vitals) loadVitals() }
       else toast('Health Connect access wasn’t allowed')
     } catch (e) { $('hcOn').checked = false; toast(e.message || 'Health Connect unavailable') }
   }
   renderHealth(); syncHealth()
   setInterval(syncHealth, 60e3)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncHealth() })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncHealth(); renderHealth() } })
 }
 
 go(location.hash.slice(1))

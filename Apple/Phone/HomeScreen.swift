@@ -27,6 +27,7 @@ enum Recovery {
 
 struct HomeScreen: View {
     @EnvironmentObject private var library: Library
+    @ObservedObject private var heart = Heart.shared
     let planToday: () -> Void
     let train: () -> Void
 
@@ -37,7 +38,7 @@ struct HomeScreen: View {
     private var readiness: (pct: Int, ready: [String], tired: [String]) {
         let p = Recovery.percent(library.entries)
         let values = Recovery.major.map { p[$0] ?? 100 }
-        return (values.reduce(0, +) / values.count,
+        return (Int((Double(values.reduce(0, +) / values.count) * (heart.readiness?.factor ?? 1)).rounded()),
                 Recovery.major.filter { (p[$0] ?? 100) >= Recovery.ready },
                 Recovery.major.filter { (p[$0] ?? 100) < Recovery.ready })
     }
@@ -53,6 +54,7 @@ struct HomeScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 hero
+                HeartCard()
                 if library.entries.isEmpty { intro } else { weekCard }
             }.padding()
         }
@@ -76,7 +78,7 @@ struct HomeScreen: View {
                         }
                     }.frame(width: 84, height: 84)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(r.tired.isEmpty ? "Fully charged" : r.pct >= 65 ? "Ready to train" : "Take it easy").font(.headline)
+                        Text((heart.readiness?.factor ?? 1) < 1 ? "Go easier today" : r.tired.isEmpty ? "Fully charged" : r.pct >= 65 ? "Ready to train" : "Take it easy").font(.headline)
                         Text(r.ready.isEmpty ? "Most muscles are still recovering" : "Ready: " + names(r.ready)).font(.subheadline)
                         if !r.tired.isEmpty { Text("Recovering: " + names(r.tired)).font(.subheadline).opacity(0.8) }
                     }

@@ -97,7 +97,8 @@ final class Recorder: NSObject, ObservableObject {
     }
 
     func save(to library: Library, exercise: String, kg: Double, effort: Double) {
-        let entry = Entry(id: setID, timestamp: startDate, exercise: exercise, reps: reps, weight_kg: kg, rpe: effort)
+        var entry = Entry(id: setID, timestamp: startDate, exercise: exercise, reps: reps, weight_kg: kg, rpe: effort)
+        if let hr = MainActor.assumeIsolated({ Workout.shared.setHeartRate() }) { entry.hr_avg = hr.avg; entry.hr_max = hr.max }
         do {
             let url = URL.documentsDirectory.appendingPathComponent("motion-\(setID).csv")
             if !samples.isEmpty {

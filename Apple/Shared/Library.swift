@@ -17,6 +17,9 @@ struct Entry: Codable, Identifiable {
     let reps: Int
     let weight_kg: Double
     let rpe: Double
+    /// Heart rate during the set from the watch (beats per minute); nil when not measured.
+    var hr_avg: Double? = nil
+    var hr_max: Double? = nil
 
     var csv: String {
         var label = exercise.replacingOccurrences(of: "\"", with: "\"\"")

@@ -4,10 +4,7 @@
 export default {
   stravaClientId: '',
   stravaTokenUrl: '',
-  // Paid downloads (Android app only; the website stays free). From your Lemon Squeezy dashboard:
-  // the store ID, the €5 lifetime product's ID, and that product's checkout link. All public, not secrets.
-  // Leave empty and the app stays free with no trial.
-  lemonStoreId: '',
-  lemonProductId: '',
-  lemonCheckoutUrl: '',
+  // Optional "Support RepWave" link (e.g. a Ko-fi, Buy Me a Coffee, GitHub Sponsors or a Lemon Squeezy
+  // pay-what-you-want page). Leave empty and no support note is shown.
+  supportUrl: '',
 }

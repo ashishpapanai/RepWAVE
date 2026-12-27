@@ -66,3 +66,12 @@ Exercise presets change tempo and primary axis of a synthetic 50 Hz signal. The 
 Review or edit reps before logging. Browser storage is tied to the origin and may be temporary for local files. Export regularly. CSV and the local JSON array use the fields in sample.csv (UTC ISO timestamp, exercise name, positive integer reps, nonnegative kilograms, RPE 1–10 in half steps). Exports include only set summaries.
 
 Run python test.py with Python Playwright and /usr/bin/chromium installed.
+
+## Heart rate and HRV
+
+- **Apple Watch**: live heart rate during the workout, average and peak per set (shown in the iPhone log), and the workout's duration and average heart rate when you finish.
+- **Readiness**: on iPhone (Apple Health) and Android (Health Connect), RepWave reads HRV and resting heart rate and compares today with your previous 30 days (web/hrv.js, Apple/Phone/Heart.swift). Lower HRV or higher resting heart rate than usual lowers the readiness score on Home. Read on the device only. General wellness guidance, not a medical measurement.
+
+## Free, with optional support
+
+Every feature is free on every platform. Set `supportUrl` in web/config.js (Ko-fi, Buy Me a Coffee, GitHub Sponsors or a pay-what-you-want page) to show a small, dismissible "Support RepWave" note on Home after 20 sets.
