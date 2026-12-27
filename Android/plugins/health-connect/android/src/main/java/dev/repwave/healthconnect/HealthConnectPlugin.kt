@@ -7,6 +7,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -42,6 +43,7 @@ class HealthConnectPlugin : Plugin() {
         HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class),
+        HealthPermission.getReadPermission(WeightRecord::class),
     )
     private val heart = HealthPermission.getReadPermission(HeartRateRecord::class)
 
@@ -132,7 +134,13 @@ class HealthConnectPlugin : Plugin() {
                         workouts.put(JSObject().put("start", it.startTime.toString()).put("end", it.endTime.toString()).put("type", type))
                     }
                 }
-                call.resolve(JSObject().put("hrv", hrv).put("rhr", rhr).put("sleep", sleep).put("workouts", workouts))
+                val weight = JSArray()
+                if (HealthPermission.getReadPermission(WeightRecord::class) in have) {
+                    client.readRecords(ReadRecordsRequest(WeightRecord::class, TimeRangeFilter.after(Instant.now().minusSeconds(120L * 86400)), pageSize = 500)).records.forEach {
+                        weight.put(JSObject().put("time", it.time.toString()).put("kg", it.weight.inKilograms))
+                    }
+                }
+                call.resolve(JSObject().put("hrv", hrv).put("rhr", rhr).put("sleep", sleep).put("workouts", workouts).put("weight", weight))
             } catch (e: Exception) { call.reject(e.message ?: "Couldn't read from Health Connect") }
         }
     }

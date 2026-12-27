@@ -3,7 +3,9 @@ import {drawBody} from './body.js'
 // X, WhatsApp or anywhere the share sheet offers. Drawn on a canvas in the browser.
 
 export function stats(daySets) {
-  const sorted = [...daySets].sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+  let sorted = [...daySets].filter(s => !s.warmup)
+  if (!sorted.length) sorted = [...daySets]
+  sorted.sort((a, b) => a.timestamp.localeCompare(b.timestamp)).sort((a, b) => a.timestamp.localeCompare(b.timestamp))
   const t0 = Date.parse(sorted[0].timestamp), t1 = Date.parse(sorted.at(-1).timestamp)
   const minutes = Math.max(1, Math.round((t1 - t0) / 60e3) + 2)   // first set to last, plus the last set itself
   const groups = new Map()

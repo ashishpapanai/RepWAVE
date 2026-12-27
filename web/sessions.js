@@ -16,8 +16,9 @@ export function sessions(all) {
     return {
       day, start: new Date(t0), end: new Date(t1),
       minutes: Math.max(1, Math.round((t1 - t0) / 60e3) + 2),
-      sets: list.length, reps: list.reduce((a, s) => a + (s.reps || 0), 0),
-      volume: Math.round(list.reduce((a, s) => a + (s.weight_kg || 0) * (s.reps || 0), 0)),
+      // Warm-up sets are listed but don't count toward sets, reps or volume.
+      sets: list.filter(s => !s.warmup).length, reps: list.reduce((a, s) => a + (s.warmup ? 0 : s.reps || 0), 0),
+      volume: Math.round(list.reduce((a, s) => a + (s.warmup ? 0 : (s.weight_kg || 0) * (s.reps || 0)), 0)),
       exercises: [...ex].map(([name, sets]) => ({name, sets})),
     }
   }).sort((a, b) => b.day.localeCompare(a.day))
@@ -27,7 +28,7 @@ export function sessions(all) {
 export function week(all, now = new Date()) {
   const monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7)
   const next = new Date(monday); next.setDate(next.getDate() + 7)
-  const list = all.filter(s => { const t = new Date(s.timestamp); return t >= monday && t < next })
+  const list = all.filter(s => { const t = new Date(s.timestamp); return !s.warmup && t >= monday && t < next })
   return {
     sessions: new Set(list.map(s => dayKey(s.timestamp))).size,
     sets: list.length,
@@ -40,6 +41,7 @@ export function week(all, now = new Date()) {
 export function muscleLoad(list, lookup) {
   const load = {}
   for (const s of list) {
+    if (s.warmup) continue
     const r = lookup(s.exercise)
     if (!r) continue
     for (const m of r.primaryMuscles || []) load[m] = (load[m] || 0) + 1

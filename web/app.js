@@ -1,4 +1,4 @@
-import {Counter} from '../Zepp/page/counter.js'
+import {Counter, SetEnd} from '../Zepp/page/counter.js'
 import {find, rows, details} from './search.js'
 import * as ai from './coach.js'
 import {initPlan} from './plan.js'
@@ -6,6 +6,7 @@ import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
 import {readiness as heartReadiness, advice as heartAdvice, sleep as sleepReadiness, outsideSets, ACTIVITY_NAME} from './hrv.js'
 import * as setHr from './sethr.js'
+import * as prog from './progress.js'
 import {drawCard, stats as dayStats, duration as fmtDuration} from './card.js'
 import {makeStrava} from './strava.js'
 import {shortlist, planPrompt, planGrammar, parsePlan, slots, swapOptions, swapPrompt, swapGrammar, parseSwap} from './ai-plan.js'
@@ -343,7 +344,14 @@ function renderPlan(items, notes = [], byAI = false) {
     list.append(el('li', {},
       el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
         el('span', {className: 'tag tint', textContent: NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]}),
-        el('small', {textContent: ` ${it.sets} × ${it.reps || (prefs.profile ? GOALS[prefs.profile.goal].range.join('–') : '8–12')}${(w => w?.kg ? ` @ ${w.kg} kg` : '')(weightFor(r))} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
+        el('small', {textContent: ` ${it.sets} × ${it.reps || (prefs.profile ? GOALS[prefs.profile.goal].range.join('–') : '8–12')}${(w => w?.kg ? ` @ ${w.kg} kg` : '')(weightFor(r))} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`}),
+        el('div', {className: 'opts'},
+          el('select', {'aria-label': 'Rest after each set', onchange: e => { it.rest = +e.target.value || null }},
+            ...[['', 'Rest: usual'], ['45', 'Rest 45 s'], ['60', 'Rest 1 min'], ['90', 'Rest 90 s'], ['120', 'Rest 2 min'], ['180', 'Rest 3 min']].map(([v, t]) => el('option', {value: v, textContent: t, selected: String(it.rest || '') === v}))),
+          el('button', {className: 'chip', 'aria-pressed': !!it.warmup, textContent: it.warmup ? '✓ 2 warm-ups' : '+ Warm-up', onclick: () => { it.warmup = it.warmup ? 0 : 2; renderPlan(items, notes, byAI) }}),
+          ...(i < items.length - 1 ? [el('button', {className: 'chip', 'aria-pressed': !!it.group && it.group === items[i + 1].group,
+            textContent: it.group && it.group === items[i + 1].group ? '✓ Superset with next' : '⇄ Superset with next',
+            onclick: () => { const on = it.group && it.group === items[i + 1].group; if (on) { items[i + 1].group = null; if (!items.some((x, k) => k !== i && x.group === it.group)) it.group = null } else { const g = it.group || items[i + 1].group || 'g' + Date.now() % 1e6; it.group = items[i + 1].group = g } renderPlan(items, notes, byAI) }})] : []))),
       el('div', {className: 'acts'},
         el('button', {className: 'ghost', textContent: 'Swap', 'aria-label': 'Swap ' + r.name, onclick: () => swap(r, nr => { items[i] = {...it, row: nr}; renderPlan(items, notes, byAI) })}),
         el('button', {className: 'ghost', textContent: 'Details', onclick: () => { show(r); $('answer').scrollIntoView({behavior: 'smooth'}) }}),
@@ -352,7 +360,7 @@ function renderPlan(items, notes = [], byAI = false) {
   list.append(el('li', {className: 'add'}, el('button', {className: 'ghost', textContent: '+ Add exercise', onclick: () => addExercise(items, nr => {
     items.push({row: nr, sets: items[0]?.sets || 3, reps: items[0]?.reps}); renderPlan(items, notes, byAI)
   })})))
-  const routine = () => items.map(it => ({name: it.row.name, sets: it.sets, reps: it.reps}))
+  const routine = () => items.map(it => ({name: it.row.name, sets: it.sets, reps: it.reps, rest: it.rest, warmup: it.warmup, group: it.group}))
   out.replaceChildren(el('div', {className: 'result'},
     byAI ? el('p', {className: 'muted', style: 'font-size:13px', textContent: `Built by ${byAI.by} from ${byAI.n} catalog exercises that fit your equipment. Swap anything you don't like.`}) : '',
     list,
@@ -477,6 +485,7 @@ const chartOf = list => muscleChart(loadOf(list), bodyLabel)
 let current = prefs.current && lookup(prefs.current) || null
 let mode = prefs.mode
 let setTimes = null
+let setEnd = null
 let counter = null, running = false, armed = false, rawMode = false, started = 0, lastRep = 0, tick = null, wake = null, gotMotion = false, wave = []
 const COUNTDOWN = 3, IDLE_END = 8, AUTOSAVE = 5
 let motionGranted = false, autosaveTimer = null
@@ -602,14 +611,17 @@ function onMotion(e) {
   const G = 9.80665
   const t = performance.now() / 1000
   counter.push(t, a.x / G, a.y / G, a.z / G)
+  // Hands-free end: the reps stopped, or the arm is doing something else now (same rule as the watches).
+  const why = setEnd.check(t, counter)
+  if (why) { $('tStatus').textContent = why === 'different' ? 'Movement changed, set done' : 'Set done'; counter.reps = setEnd.kept; return end() }
   if (rec.length < 6000 * 4) rec.push(t, a.x / G, a.y / G, a.z / G)
   const axes = counter.axes
   let best = 0
   for (let i = 1; i < 3; i++) if (axes[i].energy > axes[best].energy) best = i
   wave.push(axes[best].smooth)
   if (wave.length > 250) { wave.shift(); peaks = peaks.map(i => i - 1).filter(i => i >= 0) }
-  if ($('tCount').textContent != counter.reps) {
-    $('tCount').textContent = counter.reps; lastRep = Date.now(); navigator.vibrate?.(30); say(counter.reps); pulse()
+  if (+$('tCount').textContent < setEnd.kept) {
+    $('tCount').textContent = setEnd.kept; lastRep = Date.now(); navigator.vibrate?.(30); say(setEnd.kept); pulse()
     // Mark the highest point of the recent stretch as the counted peak.
     const from = Math.max(0, wave.length - 75); let at = from
     for (let i = from; i < wave.length; i++) if (wave[i] > wave[at]) at = i
@@ -628,7 +640,7 @@ async function start() {
     } catch { toast('Motion access unavailable. Using tap mode.'); setMode('tap') }
   }
   cancelAutosave()
-  counter = new Counter(+th.value, +cd.value)
+  counter = new Counter(+th.value, +cd.value); setEnd = new SetEnd()
   running = true; gotMotion = false; wave = []; peaks = []; $('tDemo').hidden = running
   // In sensor mode give the person time to strap the phone on before counting starts.
   armed = mode !== 'sensor'
@@ -646,11 +658,10 @@ async function start() {
         armed = true; started = Date.now(); setMode('tap'); $('tStatus').textContent = 'Tap each rep'; return
       }
       if (left > 0) { $('tStatus').textContent = `Strap your phone on… ${left}`; return }
-      armed = true; lastRep = Date.now(); counter = new Counter(+th.value, +cd.value); counter.raw = rawMode; rec = []
+      armed = true; lastRep = Date.now(); counter = new Counter(+th.value, +cd.value); counter.raw = rawMode; setEnd = new SetEnd(); rec = []
       $('tStatus').textContent = 'Go! Counting with phone motion'; navigator.vibrate?.(200); beep(); say('Go')
     }
     const s = Math.floor((Date.now() - started) / 1000)
-    if (mode === 'sensor' && counter.reps > 0 && Date.now() - lastRep > IDLE_END * 1000) { $('tStatus').textContent = 'No reps for a while, set ended'; return end() }
     $('tTimer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
     if (mode === 'sensor') drawWave()
     if (mode === 'sensor' && !gotMotion && s >= 2) { toast('No motion sensor found on this device. Switched to tap mode.'); setMode('tap'); $('tStatus').textContent = 'Tap each rep' }
@@ -659,6 +670,7 @@ async function start() {
 }
 function end() {
   if (!running) return
+  if (mode === 'sensor' && setEnd && setEnd.kept < counter.reps) counter.reps = setEnd.kept
   running = false; armed = false; clearInterval(tick); $('tDemo').hidden = running
   setTimes = {start: new Date(Math.min(started, Date.now())).toISOString(), end: new Date().toISOString()}
   lastRec = mode === 'sensor' && rec.length ? {name: current.name, samples: rec, raw: rawMode, counted: counter.reps} : null; rec = []
@@ -703,16 +715,97 @@ $('rSave').onclick = () => {
   if (!(reps >= 1)) return toast('Enter the number of reps')
   if (Number.isNaN(kg)) return toast('Weight must be 0 kg or more')
   if (Number.isNaN(rpe) || (rpe != null && rpe * 2 % 1)) return toast('RPE is 1–10 in half steps')
-  sets.push({timestamp: new Date().toISOString(), exercise: current.name, reps, weight_kg: kg, rpe, ...(setTimes || {})}); setTimes = null
+  const qi = prefs.queue.findIndex(x => x.name === current.name), q = prefs.queue[qi]
+  const warm = !!q && prog.isWarmup(q)
+  const set = {timestamp: new Date().toISOString(), exercise: current.name, reps, weight_kg: kg, rpe, ...(setTimes || {}), ...(warm ? {warmup: true} : {})}
+  const best = prog.newBest(sets, set)
+  sets.push(set); setTimes = null
   saveSets()
   learnCounter(reps)
   $('review').hidden = true; $('tCount').textContent = '0'; $('tStatus').textContent = 'Saved'
-  const q = prefs.queue[0]
-  if (q && q.name === current.name && ++q.done >= q.sets) {
-    prefs.queue.shift()
-    if (prefs.queue[0]) { setCurrent(lookup(prefs.queue[0].name)); toast('Next: ' + prefs.queue[0].name) } else { toast('Session complete. Nice work.'); if (typeof syncHealth === 'function') syncHealth(true) }
-  } else toast('Set saved')
-  savePrefs(); renderQueue(); startRest(+prefs.rest || 60)
+  celebrate(best)
+  let rest = +prefs.rest || 60
+  if (q) {
+    if (warm) q.warmDone = (q.warmDone || 0) + 1; else q.done = (q.done || 0) + 1
+    rest = warm ? Math.min(rest, 60) : (q.rest || rest)
+    const k = prog.nextIndex(prefs.queue, qi, warm)
+    // Superset: go straight to the partner exercise with only a short rest.
+    const partner = k >= 0 && k !== qi && q.group && prefs.queue[k].group === q.group
+    if (partner) rest = 15
+    const next = k >= 0 ? prefs.queue[k] : null
+    prefs.queue = prefs.queue.filter(prog.left)
+    if (!next) { if (!best) toast('Session complete. Nice work.'); if (typeof syncHealth === 'function') syncHealth(true) }
+    else {
+      prefs.queue.unshift(...prefs.queue.splice(prefs.queue.indexOf(next), 1))
+      if (next.name !== current.name) { setCurrent(lookup(next.name)); if (!best) toast((partner ? 'Superset: ' : 'Next: ') + next.name) }
+      else if (!best) toast(warm ? 'Warm-up saved' : 'Set saved')
+    }
+  } else if (!best) toast('Set saved')
+  savePrefs(); renderQueue(); startRest(rest)
+}
+// ---------- body weight ----------
+// From Health Connect (Android) and anything typed in here. The latest keeps smart weights current.
+prefs.bodyweights ||= []
+const bodyweights = () => [...prefs.bodyweights, ...(vitals?.weight || [])]
+  .map(w => ({t: Date.parse(w.time), kg: +w.kg})).filter(w => w.t && w.kg > 20 && w.kg < 400).sort((a, b) => a.t - b.t)
+function syncBodyweight() {
+  const list = bodyweights(), last = list.at(-1)
+  if (last && prefs.profile && Date.now() - last.t < 60 * 864e5 && Math.abs((prefs.profile.bw || 0) - last.kg) >= 0.5) {
+    prefs.profile.bw = Math.round(last.kg * 10) / 10; savePrefs(); renderSuggest?.()
+  }
+  renderBodyweight()
+}
+function renderBodyweight() {
+  const list = bodyweights(), last = list.at(-1)
+  $('bwNow').textContent = last ? `${last.kg.toFixed(1)} kg` : '–'
+  const old = list.find(w => w.t >= Date.now() - 30 * 864e5)
+  const d = last && old && old !== last ? last.kg - old.kg : null
+  $('bwTrend').textContent = last ? (d == null ? `Logged ${new Date(last.t).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}` : `${d > 0 ? '+' : ''}${d.toFixed(1)} kg in 30 days`) : 'Add your weight to track it here and keep suggested weights right.'
+  const pts = list.filter(w => w.t >= Date.now() - 90 * 864e5)
+  if (pts.length > 1) {
+    const lo = Math.min(...pts.map(p => p.kg)), hi = Math.max(...pts.map(p => p.kg)), span = hi - lo || 1, t0 = pts[0].t, tn = pts.at(-1).t || 1
+    const path = pts.map((p, i) => `${i ? 'L' : 'M'}${(4 + (p.t - t0) / (tn - t0 || 1) * 192).toFixed(1)} ${(36 - (p.kg - lo) / span * 32).toFixed(1)}`).join('')
+    $('bwSpark').innerHTML = `<svg viewBox="0 0 200 40" aria-hidden="true"><path d="${path}" fill="none" stroke="var(--tint)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+  } else $('bwSpark').replaceChildren()
+}
+$('bwAdd').onclick = () => {
+  const kg = +$('bwIn').value
+  if (!(kg > 20 && kg < 400)) return toast('Enter your weight in kg')
+  prefs.bodyweights.push({time: new Date().toISOString(), kg}); prefs.bodyweights = prefs.bodyweights.slice(-400)
+  savePrefs(); $('bwIn').value = ''; syncBodyweight(); toast('Weight saved')
+}
+
+// One exercise over time: best set per workout as a chart, all-time bests, and recent workouts.
+function openHistory(name) {
+  const h = prog.history(sets, name), b = prog.bests(sets, name)
+  if (!b) return
+  const weighted = h.some(x => x.kg > 0), val = x => weighted ? x.e1rm : x.reps
+  $('hxTitle').textContent = name
+  $('hxWhat').textContent = weighted ? 'Estimated one-rep max from your best set of each workout' : 'Most reps in a set, each workout'
+  const W = 320, H = 150, P = 26, pts = h.slice(-30)
+  const lo = Math.min(...pts.map(val)), hi = Math.max(...pts.map(val)), span = hi - lo || 1
+  const x = i => P + (pts.length < 2 ? (W - 2 * P) / 2 : i * (W - 2 * P) / (pts.length - 1)), y = v => H - P - (v - lo) / span * (H - 2 * P)
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('role', 'img')
+  svg.setAttribute('aria-label', `${name}: from ${Math.round(val(pts[0]))} to ${Math.round(val(pts.at(-1)))}${weighted ? ' kg' : ' reps'}`)
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(val(p)).toFixed(1)}`).join('')
+  svg.innerHTML = `<path d="${line}" fill="none" stroke="var(--tint)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` +
+    pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(val(p))}" r="${val(p) === hi ? 5 : 3.5}" fill="${val(p) === hi ? 'var(--orange)' : 'var(--tint)'}"><title>${p.day}: ${weighted ? `${p.kg} kg × ${p.reps} (≈${Math.round(p.e1rm)} kg 1RM)` : p.reps + ' reps'}</title></circle>`).join('') +
+    `<text x="${P}" y="14" font-size="11" fill="var(--label-2)">${Math.round(hi)}${weighted ? ' kg' : ''}</text><text x="${P}" y="${H - 6}" font-size="11" fill="var(--label-2)">${pts[0].day.slice(5)} → ${pts.at(-1).day.slice(5)}</text>`
+  $('hxChart').replaceChildren(svg)
+  const fmt = s => s.weight_kg ? `${s.weight_kg} kg × ${s.reps}` : `${s.reps} reps`
+  $('hxBests').replaceChildren(...[
+    ...(weighted ? [['Heaviest', fmt(b.heaviest)], ['Best est. 1RM', `${Math.round(prog.e1rm(b.e1rm))} kg (${fmt(b.e1rm)})`], ['Biggest set', `${Math.round(b.volume.weight_kg * b.volume.reps)} kg (${fmt(b.volume)})`]] : []),
+    ['Most reps', fmt(b.reps)]].map(([k, v]) => el('div', {}, el('small', {textContent: k}), el('b', {textContent: v}))))
+  $('hxRecent').replaceChildren(...h.slice(-6).reverse().map(x => el('li', {}, el('span', {textContent: new Date(x.day).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}),
+    el('b', {textContent: weighted ? `${x.kg} kg × ${x.reps}` : `${x.reps} reps`}), el('small', {textContent: x.volume ? `${Math.round(x.volume).toLocaleString()} kg total` : ''}))))
+  $('histDlg').showModal()
+}
+
+// A new personal best: a toast, a buzz and a cheer.
+function celebrate(label) {
+  if (!label) return
+  toast('🏆 New best: ' + label); navigator.vibrate?.([60, 60, 60, 60, 180]); say('New personal best')
 }
 $('rDiscard').onclick = () => { cancelAutosave(); $('review').hidden = true; $('tCount').textContent = '0' }
 
@@ -747,7 +840,7 @@ $('restMinus').onclick = () => { restEnd -= 15000; renderRest() }
 function startRoutine(items) {
   const known = items.filter(i => lookup(i.name))
   if (!known.length) return toast('None of these exercises are in the catalog')
-  prefs.queue = known.map(i => ({name: i.name, sets: i.sets || 3, reps: i.reps || null, done: 0}))
+  prefs.queue = known.map(i => ({name: i.name, sets: i.sets || 3, reps: i.reps || null, done: 0, rest: i.rest || null, warmup: i.warmup || 0, warmDone: 0, group: i.group || null}))
   savePrefs(); setCurrent(lookup(known[0].name)); renderQueue(); go('train')
 }
 function suggestName() {
@@ -760,7 +853,8 @@ function renderQueue() {
   $('queueCard').hidden = !prefs.queue.length
   $('queue').replaceChildren(...prefs.queue.map((q, i) => el('li', {className: current && q.name === current.name ? 'current' : ''},
     el('div', {style: 'min-width:0'}, el('b', {textContent: q.name}), el('br'),
-      el('span', {className: 'prog', textContent: `${q.done} of ${q.sets} sets${q.reps ? ` · ${q.reps} reps` : ''}`}),
+      el('span', {className: 'prog', textContent: `${q.done} of ${q.sets} sets${q.reps ? ` · ${q.reps} reps` : ''}${q.warmup ? ` · warm-up ${Math.min(q.warmDone || 0, q.warmup)}/${q.warmup}` : ''}${q.rest ? ` · rest ${q.rest} s` : ''}`}),
+      ...(q.group ? [el('span', {className: 'tag tint', textContent: 'Superset'})] : []),
       el('span', {className: 'dots'}, ...Array.from({length: q.sets}, (_, k) => el('i', {className: k < q.done ? 'on' : ''})))),
     el('div', {className: 'acts'},
       el('button', {className: 'ghost', textContent: 'Train', onclick: () => { prefs.queue.unshift(...prefs.queue.splice(i, 1)); setCurrent(lookup(q.name) || q); savePrefs(); renderQueue() }}),
@@ -775,6 +869,7 @@ $('queueClear').onclick = () => { prefs.queue = []; savePrefs(); renderQueue() }
 const fmtDate = iso => new Date(iso).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})
 const volume = s => (s.weight_kg || 0) * s.reps
 function renderLog() {
+  try { renderBodyweight() } catch {}
   const now = Date.now(), week = sets.filter(s => now - Date.parse(s.timestamp) < 7 * 864e5)
   const days = new Set(sets.filter(s => now - Date.parse(s.timestamp) < 30 * 864e5).map(s => s.timestamp.slice(0, 10)))
   $('stats').replaceChildren(...[['Sets this week', week.length], ['kg lifted this week', Math.round(week.reduce((a, s) => a + volume(s), 0)).toLocaleString()], ['Days trained (30 d)', days.size]]
@@ -787,8 +882,8 @@ function renderLog() {
       el('summary', {}, el('b', {textContent: date}),
         el('span', {textContent: `${fmtDuration(w.minutes)} · ${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'} · ${w.sets} sets${w.volume ? ` · ${w.volume.toLocaleString()} kg` : ''}`})))
     for (const e of w.exercises) {
-      det.append(el('div', {className: 'sess-ex'}, el('b', {textContent: e.name}),
-        el('ol', {}, ...e.sets.map((s, n) => el('li', {}, el('i', {textContent: n + 1}),
+      det.append(el('div', {className: 'sess-ex'}, el('button', {className: 'exname', textContent: e.name + ' ›', title: 'Progress for ' + e.name, onclick: () => openHistory(e.name)}),
+        el('ol', {}, ...e.sets.map((s, n) => el('li', {className: s.warmup ? 'warm' : ''}, el('i', {textContent: s.warmup ? 'W' : n + 1 - e.sets.slice(0, n).filter(x => x.warmup).length, title: s.warmup ? 'Warm-up' : ''}),
           el('span', {className: 'num', textContent: `${s.reps}${s.weight_kg ? ` × ${s.weight_kg} kg` : ' reps'}`}),
           el('small', {textContent: [s.rpe != null ? `RPE ${s.rpe}` : '', s.hr_avg ? `♥ ${s.hr_avg} · peak ${s.hr_max}` : ''].filter(Boolean).join(' · ')}),
           el('button', {className: 'ghost danger', textContent: '×', title: 'Delete set', 'aria-label': `Delete ${s.exercise} set, ${s.reps} reps`, onclick: () => {
@@ -799,12 +894,12 @@ function renderLog() {
   }))
   $('emptyLog').hidden = sets.length > 0
   const best = {}
-  for (const s of sets) if (s.weight_kg > 0) {
+  for (const s of sets) if (s.weight_kg > 0 && !s.warmup) {
     const e1 = s.weight_kg * (1 + Math.min(s.reps, 12) / 30)
     if (!best[s.exercise] || e1 > best[s.exercise].e1) best[s.exercise] = {e1, s}
   }
   const top = Object.entries(best).sort((a, b) => b[1].e1 - a[1].e1).slice(0, 8)
-  $('bests').replaceChildren(...(top.length ? top.map(([name, {e1, s}]) => el('li', {}, el('span', {textContent: name}),
+  $('bests').replaceChildren(...(top.length ? top.map(([name, {e1, s}]) => el('li', {role: 'button', tabIndex: 0, style: 'cursor:pointer', title: 'Progress for ' + name, onclick: () => openHistory(name), onkeydown: e => { if (e.key === 'Enter') openHistory(name) }}, el('span', {textContent: name + ' ›'}),
     el('span', {}, el('b', {textContent: Math.round(e1) + ' kg'}), el('small', {textContent: ` (${s.weight_kg} × ${s.reps})`}))))
     : [el('li', {className: 'muted', textContent: 'Log a set with weight to see estimates.'})]))
   drawChart(); renderRecovery(); renderShare()
@@ -939,8 +1034,9 @@ $('mAdd').onclick = () => {
   if (!name) return toast('Enter an exercise')
   if (!(reps >= 1)) return toast('Enter the number of reps')
   if (Number.isNaN(kg) || Number.isNaN(rpe) || (rpe != null && rpe * 2 % 1)) return toast('Check weight and RPE (1–10 in half steps)')
-  sets.push({timestamp: new Date().toISOString(), exercise: name, reps, weight_kg: kg, rpe, manual: true})
-  saveSets(); renderLog(); $('mReps').value = ''; toast('Set added')
+  const set = {timestamp: new Date().toISOString(), exercise: name, reps, weight_kg: kg, rpe, manual: true}, best = prog.newBest(sets, set)
+  sets.push(set)
+  saveSets(); renderLog(); $('mReps').value = ''; best ? celebrate(best) : toast('Set added')
 }
 
 // CSV in the shared five-column format (see sample.csv)
@@ -1132,11 +1228,16 @@ function renderSuggest() {
   }
   const w = weightFor(current)
   if (!w) { box.hidden = true; return }
-  const reps = `${w.reps[0]}–${w.reps[1]} reps`
+  const q = prefs.queue.find(x => x.name === current.name), warm = q && prog.isWarmup(q)
+  const kg = warm ? prog.warmKg(w.kg, q.warmDone || 0) : w.kg
+  const reps = warm ? `warm-up ${(q.warmDone || 0) + 1} of ${q.warmup} · 8 easy reps` : `${w.reps[0]}–${w.reps[1]} reps`
+  const bar = kg != null && current.equipment === 'barbell' ? prog.plates(kg) : null
   box.replaceChildren(
-    el('b', {textContent: w.kg == null ? 'Body' : `${w.kg} kg`}),
-    el('div', {style: 'flex:1;min-width:0'}, el('strong', {textContent: (w.kg != null && ['dumbbell', 'kettlebells'].includes(current.equipment) ? 'each hand · ' : '') + reps}), el('small', {textContent: w.why})),
-    ...(LABEL[w.action] ? [el('span', {className: 'arrow ' + w.action, textContent: LABEL[w.action]})] : []))
+    el('b', {textContent: kg == null ? 'Body' : `${kg} kg`}),
+    el('div', {style: 'flex:1;min-width:0'}, el('strong', {textContent: (kg != null && ['dumbbell', 'kettlebells'].includes(current.equipment) ? 'each hand · ' : '') + reps}),
+      el('small', {textContent: warm ? 'Light sets to get ready. They don’t count toward volume or bests.' : w.why}),
+      ...(bar && bar.plates.length ? [el('small', {className: 'plates', textContent: `Each side of a 20 kg bar: ${bar.plates.join(' + ')} kg${bar.left ? ` (+${bar.left} kg you can't make)` : ''}`})] : [])),
+    ...(LABEL[w.action] && !warm ? [el('span', {className: 'arrow ' + w.action, textContent: LABEL[w.action]})] : []))
   box.title = 'Tap to change your answers'
   box.onclick = openWeights
 }
@@ -1202,7 +1303,8 @@ async function syncHealth(force = false) {
 async function loadVitals() {
   try {
     const v = await HC.readVitals({days: 31})
-    vitals = {hrv: v.hrv || [], rhr: v.rhr || [], sleep: v.sleep || [], workouts: v.workouts || []}
+    vitals = {hrv: v.hrv || [], rhr: v.rhr || [], sleep: v.sleep || [], workouts: v.workouts || [], weight: v.weight || []}
+    syncBodyweight()
     if (location.hash.slice(1).startsWith('home') || !location.hash) renderHome()
   } catch {}
   setHeartRates()
@@ -1272,8 +1374,10 @@ async function wearCheck() {
     let added = 0
     for (const w of got) {
       if (!w?.id || prefs.wearSeen.includes(w.id)) continue
-      sets.push({timestamp: w.timestamp, exercise: w.exercise, reps: w.reps, weight_kg: w.weight_kg || null, rpe: w.rpe ?? null,
-        ...(w.hr_avg ? {hr_avg: w.hr_avg, hr_max: w.hr_max} : {}), source: 'watch'})
+      const entry = {timestamp: w.timestamp, exercise: w.exercise, reps: w.reps, weight_kg: w.weight_kg || null, rpe: w.rpe ?? null,
+        ...(w.hr_avg ? {hr_avg: w.hr_avg, hr_max: w.hr_max} : {}), source: 'watch'}
+      celebrate(prog.newBest(sets, entry))
+      sets.push(entry)
       prefs.wearSeen = [...prefs.wearSeen, w.id].slice(-500); added++
     }
     if (added) { saveSets(); savePrefs(); toast(`${added} set${added === 1 ? '' : 's'} from your watch`); go(location.hash.slice(1)) }

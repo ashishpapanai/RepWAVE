@@ -13,6 +13,7 @@ export function recovery(sets, rows, now = Date.now()) {
   const byName = new Map(rows.map(r => [r.name.toLowerCase(), r]))
   const hits = []   // [muscle, load, time]
   for (const s of sets) {
+    if (s.warmup) continue
     const t = Date.parse(s.timestamp)
     if (!(now - t < 7 * 864e5) || t > now) continue
     // Workouts from other apps (runs, rides…) arrive as {muscles: {primary, secondary}, load}.

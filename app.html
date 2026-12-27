@@ -40,8 +40,8 @@ ol li{margin-bottom:4px}
 .footnote{font-size:13px;color:var(--label-2);margin:6px 16px 0}
 
 /* swap sheet */
-dialog#swapDlg,dialog#wDlg,dialog#todayDlg{border:none;border-radius:20px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
-dialog#swapDlg::backdrop,dialog#wDlg::backdrop,dialog#todayDlg::backdrop{background:rgba(0,0,0,.4)}
+dialog#swapDlg,dialog#wDlg,dialog#todayDlg,dialog#histDlg{border:none;border-radius:20px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog#swapDlg::backdrop,dialog#wDlg::backdrop,dialog#todayDlg::backdrop,dialog#histDlg::backdrop{background:rgba(0,0,0,.4)}
 ul.plain.swaps li{cursor:pointer;justify-content:flex-start;gap:12px;text-align:left}
 ul.plain.swaps li:hover{background:var(--fill);border-radius:10px}
 ul.plain.swaps li>div{flex:1}
@@ -280,9 +280,17 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 .sess summary span{color:var(--label-2);font-size:14px}
 .sess-ex{margin:10px 0 0;padding:10px 12px;background:var(--card-2);border-radius:14px}
 .sess-ex b{font-size:15px}
+.sess-ex .exname{background:none;padding:0;min-height:0;font-size:15px;font-weight:600;color:var(--label);text-align:left}
+#histDlg:focus{outline:none}
+#histDlg form{flex-wrap:nowrap;align-items:flex-start;gap:10px}#histDlg form h2{flex:1;min-width:0;font-size:19px}
+.hxchart svg{width:100%;height:auto;display:block;background:var(--card-2);border-radius:14px}
+#hxBests{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#hxBests div{background:var(--card-2);border-radius:12px;padding:10px 12px}#hxBests small{display:block;color:var(--label-2);font-size:12px}#hxBests b{font-size:15px}
+.hxrecent li{display:flex;gap:12px;align-items:baseline;padding:7px 0;border-bottom:.5px solid var(--separator)}.hxrecent li span{width:60px;color:var(--label-2);font-size:14px}.hxrecent li small{margin-left:auto;color:var(--label-2)}
 .sess-ex ol{margin:6px 0 0;padding:0;list-style:none}
 .sess-ex li{display:flex;align-items:center;gap:10px;min-height:32px;font-size:15px}
 .sess-ex li i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--fill);color:var(--label-2);font-size:12px;display:grid;place-items:center;flex:none}
+.sess-ex li.warm{opacity:.65}
 .sess-ex li small{color:var(--label-2);flex:1}
 .sess-ex li button{min-height:32px;padding:2px 10px}
 .hr{display:block;color:var(--tint);font-size:12px;margin-top:2px}
@@ -298,6 +306,12 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 .today-list .meter{order:3;flex-basis:100%;height:6px;border-radius:3px;background:var(--fill);overflow:hidden}.today-list .meter i{display:block;height:100%;border-radius:3px}
 .today-list li small{order:2;color:var(--label-2)}
 .plan-list li.add{justify-content:center}
+.plan-list .opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.plan-list .opts select{font-size:13px;min-height:32px;padding:4px 10px;border-radius:999px;border:none;background:var(--fill);color:var(--label)}
+.plan-list .opts .chip{min-height:32px;font-size:13px;padding:4px 12px}
+.bw #bwNow{font-size:22px}
+#bwSpark svg{width:100%;height:44px;display:block}
+.plates{display:block;margin-top:4px;color:var(--tint)!important}
 .watchgo{width:100%;margin-top:10px;border-radius:999px;background:var(--tint-soft);color:var(--tint)}
 .livebar{position:sticky;top:8px;z-index:6;display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 16px;border-radius:999px;color:#fff;background:linear-gradient(90deg,#FF7A18,#FF2D55 50%,#5B21E6);box-shadow:0 8px 22px rgba(255,45,85,.3)}
 .livebar div{flex:1;min-width:0}.livebar b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.livebar small{color:rgba(255,255,255,.9);font-size:12px}
@@ -644,6 +658,12 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
     <div id="history"></div>
     <p class="muted" id="emptyLog">No sets yet.</p>
   </div>
+  <div class="card bw">
+    <div class="row spread"><h2 style="margin:0">Body weight</h2><b id="bwNow" class="num">–</b></div>
+    <p class="muted" id="bwTrend" style="font-size:14px;margin:4px 0 8px"></p>
+    <div id="bwSpark"></div>
+    <div class="ask" style="margin-top:8px"><input id="bwIn" type="number" inputmode="decimal" min="20" max="400" step="0.1" placeholder="Today's weight, kg"><button class="primary" id="bwAdd">Add</button></div>
+  </div>
   <div class="card">
     <h2>Personal bests</h2>
     <p class="muted">Estimated one-rep max (Epley formula) from your heaviest logged sets. A rough guide only.</p>
@@ -666,6 +686,15 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
   <div class="ask"><input id="swapWhy" maxlength="120" placeholder="Why? e.g. shoulder hurts, no bench"><button class="primary" id="swapAsk">Ask AI</button></div>
   <p class="muted" id="swapNote" style="font-size:13px"></p>
   <ul class="plain swaps" id="swapList"></ul>
+</dialog>
+<dialog id="histDlg" aria-labelledby="hxTitle">
+  <form method="dialog" class="row spread"><h2 id="hxTitle" style="margin:0"></h2><button class="ghost" value="close">Done</button></form>
+  <p class="muted" id="hxWhat" style="font-size:13px;margin:4px 0 8px"></p>
+  <div id="hxChart" class="hxchart"></div>
+  <h3 style="margin:12px 0 6px">Personal bests</h3>
+  <div class="stats" id="hxBests"></div>
+  <h3 style="margin:14px 0 6px">Recent workouts</h3>
+  <ul class="plain hxrecent" id="hxRecent"></ul>
 </dialog>
 <dialog id="todayDlg" aria-labelledby="tTitle">
   <form method="dialog" class="row spread"><h2 id="tTitle" style="margin:0">Today</h2><button class="ghost" value="close">Done</button></form>

@@ -61,7 +61,8 @@ class WearLinkPlugin : Plugin(), MessageClient.OnMessageReceivedListener {
                     .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
                     .setData(android.net.Uri.parse("market://details?id=" + context.packageName))
                 val helper = androidx.wear.remote.interactions.RemoteActivityHelper(context)
-                for (n in nodes) helper.startRemoteActivity(intent, n.id).await()
+                // Returns a ListenableFuture (not a Play Services Task): wait for it off the main thread.
+                for (n in nodes) kotlinx.coroutines.withContext(Dispatchers.IO) { helper.startRemoteActivity(intent, n.id).get() }
                 call.resolve(JSObject().put("opened", nodes.size))
             } catch (e: Exception) { call.reject(e.message ?: "Couldn't open the Play Store on the watch") }
         }
