@@ -86,7 +86,7 @@ class HealthConnectPlugin : Plugin() {
     @PluginMethod
     fun openSettings(call: PluginCall) {
         try {
-            activity.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+            context.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             call.resolve()
         } catch (e: Exception) { call.reject("Couldn't open Health Connect") }
     }
