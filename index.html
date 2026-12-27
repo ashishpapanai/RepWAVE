@@ -3,670 +3,241 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>RepWave</title>
-<meta name="description" content="Count reps with your phone, find exercises with an on-device AI, and log workouts. Runs in your browser, no account.">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<link rel="manifest" href="manifest.webmanifest">
+<title>RepWave · Your phone counts the reps</title>
+<meta name="description" content="RepWave counts your reps with your phone or Apple Watch, plans workouts from 585 exercises, suggests weights, tracks recovery and keeps everything on your device.">
+<meta name="theme-color" content="#FF2D55">
+<meta property="og:title" content="RepWave · Your phone counts the reps">
+<meta property="og:description" content="Rep counting, smart plans and weights, recovery. No account, nothing uploaded.">
+<meta property="og:image" content="web/icon-512.png">
 <link rel="icon" href="web/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="web/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script>
+  // Old links (#train, #log…), the installed web app and the Android app go straight to the app.
+  (() => {
+    const tab = location.hash.slice(1).split('?')[0]
+    const app = ['home', 'coach', 'train', 'mine', 'log'].includes(tab) || location.search.includes('code=')
+      || matchMedia('(display-mode: standalone)').matches || navigator.standalone || window.Capacitor
+    if (app) location.replace('app.html' + location.search + (location.hash || '#home'))
+  })()
+</script>
 <link rel="stylesheet" href="web/theme.css">
 <style>
-body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-.topbar,main{width:min(760px,100%);margin:auto;padding-left:16px;padding-right:16px}
-.topbar{padding-top:env(safe-area-inset-top)}
-.card{margin:10px 0 22px}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.spread{justify-content:space-between}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media(max-width:560px){.grid2{grid-template-columns:1fr}}
-label{display:block}
-label>input,label>select{display:block;width:100%;margin-top:6px;color:var(--label)}
-.lead{font-size:17px;color:var(--label-2);margin:0 0 18px}
-.ask{display:flex;gap:8px}
-.ask input{flex:1}
-.result{border-top:.5px solid var(--separator);padding-top:14px;margin-top:14px}
-.result h2{font-size:22px;font-weight:700}
-.bar{height:4px;border-radius:2px;background:var(--fill);overflow:hidden;margin-top:10px}
-.bar i{display:block;height:100%;background:var(--tint);width:0;transition:width .2s}
-.warn{color:var(--red)}
-details summary{cursor:pointer;color:var(--tint);font-size:15px;list-style:none;min-height:32px;display:flex;align-items:center}
-details summary::-webkit-details-marker{display:none}
-details summary::after{content:"›";margin-left:6px;transition:transform .2s;display:inline-block}
-details[open] summary::after{transform:rotate(90deg)}
-ol{padding-left:20px;margin:6px 0;color:var(--label-2);font-size:15px}
-ol li{margin-bottom:4px}
-.section-title{font-size:13px;color:var(--label-2);text-transform:uppercase;margin:0 16px 6px}
-.footnote{font-size:13px;color:var(--label-2);margin:6px 16px 0}
+:root{--grad:linear-gradient(135deg,#FF7A18 0%,#FF2D55 45%,#5B21E6 100%)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--label);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--tint);text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+header.top{position:sticky;top:0;z-index:5;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--separator)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;height:56px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;color:var(--label)}
+.brand img{width:30px;height:30px;border-radius:8px}
+header nav{display:flex;align-items:center;gap:22px;font-size:15px}
+header nav a{color:var(--label-2)}
+header nav a.btn{color:#fff}
+@media(max-width:640px){header nav a:not(.btn){display:none}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:12px 22px;font-weight:600;font-size:16px;background:var(--tint);color:#fff;white-space:nowrap}
+.btn.small{padding:7px 16px;font-size:15px}
+.btn.light{background:#fff;color:#C2183F}
+.btn.glass{background:rgba(255,255,255,.18);color:#fff}
+.btn.ghost{background:var(--fill);color:var(--label)}
 
-/* swap sheet */
-dialog#swapDlg,dialog#licDlg,dialog#wDlg{border:none;border-radius:16px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
-dialog#swapDlg::backdrop,dialog#licDlg::backdrop,dialog#wDlg::backdrop{background:rgba(0,0,0,.4)}
-ul.plain.swaps li{cursor:pointer;justify-content:flex-start;gap:12px;text-align:left}
-ul.plain.swaps li:hover{background:var(--fill);border-radius:10px}
-ul.plain.swaps li>div{flex:1}
-.swaps .thumb{position:relative;padding:0;min-height:0;border-radius:6px;flex:none;background:none;line-height:0}
-.swaps .thumb img{width:64px;height:43px;object-fit:cover;border-radius:6px;flex:none;background:#fff}
-.swaps .zoomicon{position:absolute;right:2px;bottom:2px;font-size:11px;line-height:1;padding:2px 3px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff}
-.swaps .thumb[aria-expanded=true] img{outline:2px solid var(--tint);outline-offset:1px}
-ul.plain.swaps li.zoom{display:block;cursor:default;border-top:none;padding-top:0}
-ul.plain.swaps li.zoom:hover{background:none}
-.swaps li.zoom .demo{max-width:none;margin:0 0 10px}
-.swaps li.zoom button{width:100%}
-.swaps li .noimg{width:64px;height:43px;border-radius:6px;background:var(--fill);flex:none}
-.swaps li.ai b::after{content:" · AI pick";color:var(--tint);font-weight:500;font-size:13px}
-.plan-list li .acts{flex-wrap:wrap;justify-content:flex-end}
-/* looping start/end photos */
-.demo{position:relative;margin:12px 0;border-radius:12px;overflow:hidden;background:#fff;aspect-ratio:3/2;max-width:420px;cursor:pointer}
-.demo.small{max-width:300px;margin:0 0 14px}
-.demo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.demo img+img{animation:demo 2.6s ease-in-out infinite}
-.demo.paused img+img{animation-play-state:paused}
-@keyframes demo{0%,38%{opacity:0}50%,88%{opacity:1}100%{opacity:0}}
-.demo figcaption{position:absolute;left:8px;bottom:8px;display:flex;gap:4px}
-.demo figcaption span{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff}
-.demo figcaption span+span{animation:demoCap 2.6s ease-in-out infinite}
-.demo figcaption span:first-child{animation:demoCapA 2.6s ease-in-out infinite}
-.demo.paused figcaption span{animation-play-state:paused}
-@keyframes demoCap{0%,38%{opacity:.35}50%,88%{opacity:1}100%{opacity:.35}}
-@keyframes demoCapA{0%,38%{opacity:1}50%,88%{opacity:.35}100%{opacity:1}}
-.demo.paused::after{content:"❚❚";position:absolute;right:8px;top:8px;font-size:12px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:2px 7px}
-@media (prefers-reduced-motion:reduce){
-  .demo{aspect-ratio:3/1;display:grid;grid-template-columns:1fr 1fr;gap:2px}
-  .demo img{position:static;animation:none!important;opacity:1!important}
-  .demo figcaption{left:0;right:0;justify-content:space-around}
-  .demo figcaption span{animation:none!important;opacity:1!important}
-}
-/* body map */
-.bm3d{max-width:300px;margin:4px auto;perspective:1100px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.bm3d.compact{max-width:190px;margin:10px 0 4px}
-.bm-seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;width:160px;margin:0 auto 8px}
-.bm3d.compact .bm-seg{margin-left:0;width:140px}
-.bm-seg button{flex:1;min-height:30px;padding:2px 8px;border-radius:7px;background:transparent;color:var(--label);font-size:13px;font-weight:500}
-.bm-seg button[aria-pressed=true]{background:var(--card);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
-:root[data-theme=dark] .bm-seg button[aria-pressed=true]{background:#636366}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .bm-seg button[aria-pressed=true]{background:#636366}}
-.bm-stage{position:relative;aspect-ratio:200/440;transform-style:preserve-3d;cursor:grab}
-.bm-stage:active{cursor:grabbing}
-.bm-face{position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.bm-back{transform:rotateY(180deg)}
-.bm-side{transform:rotateY(90deg);backface-visibility:visible;-webkit-backface-visibility:visible;pointer-events:none}
-.bm-arm{stroke:var(--separator-strong);stroke-width:1.2;filter:brightness(.96)}
-.bm3d:not(.show-back) .bm-back,.bm3d.show-back .bm-front{pointer-events:none}
-.bm-outline{fill:none;stroke:var(--separator-strong);stroke-width:2}
-.bm-skin{fill:var(--skin)}
-.bm-muscle{stroke:var(--card);stroke-width:1.4;transition:fill .15s,fill-opacity .15s}
-.bm3d{--bm-idle:var(--muscle-idle)}
-.bm3d[role=group] .bm-muscle{cursor:pointer}
-.bm3d[role=group] .bm-muscle:hover{fill-opacity:.75}
-.bm-muscle:focus-visible{outline:none;stroke:var(--tint);stroke-width:3}
-.bm-cue{stroke:var(--label-2);stroke-width:1.3;stroke-linecap:round;fill:var(--label-2);opacity:.55}
-.bm-cue .bm-hair{fill:var(--label-2);stroke:none;opacity:.7}
-.legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;font-size:13px;color:var(--label-2)}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
-.muscles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}
-.muscles fieldset{border:none;padding:0;margin:0;min-width:0}
-.muscles legend{font-size:13px;color:var(--label-2);padding:0;margin-bottom:6px}
-.muscles .row{gap:6px}
+.hero{position:relative;color:#fff;background:var(--grad)}
+.hero .fx{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.hero .fx::before{content:"";position:absolute;inset:0;background:radial-gradient(70% 60% at 15% 0%,rgba(255,255,255,.28),transparent 60%)}
+.hero .fx::after{content:"";position:absolute;right:-180px;top:-180px;width:560px;height:560px;border-radius:50%;pointer-events:none;
+  box-shadow:0 0 0 2px rgba(255,255,255,.12),0 0 0 90px rgba(255,255,255,.03),0 0 0 92px rgba(255,255,255,.1),0 0 0 190px rgba(255,255,255,.025),0 0 0 192px rgba(255,255,255,.08)}
+.hero .wrap{position:relative;z-index:1;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding-top:64px;padding-bottom:0}
+@media(max-width:820px){.hero .wrap{grid-template-columns:1fr;padding-top:44px;text-align:center}.hero .ctas{justify-content:center}}
+.hero h1{font-size:clamp(40px,6.4vw,68px);line-height:1.02;letter-spacing:-.025em;margin:0 0 18px;color:#fff}
+.hero p.sub{font-size:clamp(18px,2.2vw,21px);line-height:1.45;opacity:.95;margin:0 0 28px;max-width:32em}
+@media(max-width:820px){.hero p.sub{margin-left:auto;margin-right:auto}}
+.ctas{display:flex;gap:12px;flex-wrap:wrap}
+.hero small.note{display:block;margin-top:16px;font-size:14px;color:#fff;opacity:.85}
+.phone{justify-self:center;width:min(300px,78vw);aspect-ratio:9/19.5;border-radius:44px;padding:10px;background:#0b0b0f;box-shadow:0 40px 80px rgba(40,0,70,.45);margin-bottom:-90px;position:relative}
+.phone img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:35px;display:block;background:#f2f2f7}
+.phone::before{content:"";position:absolute;top:20px;left:50%;transform:translateX(-50%);width:90px;height:26px;border-radius:14px;background:#0b0b0f;z-index:1}
 
-/* train */
-.live{padding:18px 16px}
-.live .corner-tr,.live .corner-bl{display:none}
-.title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.title-row h2{font-size:22px;font-weight:700;margin:0 0 6px}
-.eyebrow{font-size:13px;color:var(--label-2)}
-#tMeta .tag{font-size:12px}
-#tCue{color:var(--label-2);font-size:15px;margin:8px 0 14px}
-.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;gap:0;width:100%;max-width:360px}
-.seg button{flex:1;border-radius:7px;background:transparent;color:var(--label);min-height:32px;padding:4px 12px;font-weight:500;font-size:15px}
-.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
-:root[data-theme=dark] .seg button[aria-pressed=true]{background:#636366}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-pressed=true]{background:#636366}}
-.strap{display:flex;gap:14px;align-items:center;background:var(--card-2);border-radius:10px;padding:12px 14px;margin:14px 0}
-.strap svg{width:120px;flex:none}
-.strap b{font-size:15px;font-weight:600}
-.strap p{color:var(--label-2);font-size:15px;margin:4px 0 8px}
-.check{display:flex;gap:12px;align-items:center;justify-content:space-between;color:var(--label);font-size:15px}
-@media(max-width:420px){.strap{align-items:flex-start}.strap svg{width:76px;margin-top:4px}}
-.split{display:grid;grid-template-columns:minmax(200px,240px) 1fr;gap:16px;align-items:stretch}
-.gauge{position:relative;aspect-ratio:1;max-width:220px;width:100%;margin:auto;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) calc(var(--p,0)*1%),var(--green-soft) 0);transition:--p .3s}
-.gauge::before{content:"";position:absolute;inset:16px;border-radius:50%;background:var(--card)}
-.gauge::after{display:none}
-.gauge.pulse{animation:pulse .35s ease-out}
-@keyframes pulse{0%{transform:scale(1)}40%{transform:scale(1.035)}100%{transform:scale(1)}}
-.gauge-inner{text-align:center;z-index:1}
-.big{font:700 clamp(64px,17vw,86px)/1 var(--rounded);font-variant-numeric:tabular-nums;color:var(--label)}
-.gauge small{font-size:15px;color:var(--label-2)}
-.readout{display:flex;justify-content:space-between;gap:10px;margin-top:12px;font-size:15px;color:var(--label-2);font-variant-numeric:tabular-nums}
-.readout #tTimer{color:var(--label);font-family:var(--rounded)}
-.scope{background:var(--card-2);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-height:200px}
-.scope-head{display:flex;justify-content:space-between;padding:8px 12px;font-size:13px;color:var(--label-2)}
-.scope-head b{font-weight:600;color:var(--label)}
-canvas#wave{width:100%;flex:1;min-height:150px;display:block}
-.scope-foot{display:flex;gap:16px;padding:6px 12px 10px;font-size:12px;color:var(--label-2)}
-.scope-foot span::before{content:"";display:inline-block;width:12px;height:0;border-top:2px dashed var(--red);margin-right:6px;vertical-align:3px}
-.scope-foot .thr::before{width:8px;height:8px;border:none;border-radius:50%;background:var(--green);vertical-align:0}
-.tap{width:100%;flex:1;min-height:180px;font-size:20px;border-radius:10px;background:var(--fill);color:var(--label);font-weight:600}
-.tap:active{background:var(--green-soft)}
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
-.actions button{min-height:54px;font-size:17px;border-radius:14px}
-#tEnd{background:var(--red-soft);color:var(--red)}
-#tEnd:disabled{background:var(--fill);color:var(--label-2)}
-.settings{margin-top:12px}
-.handsfree{margin-top:14px;padding-top:12px;border-top:.5px solid var(--separator)}
-@media(max-width:720px){
-  .live{display:flex;flex-direction:column}
-  .split{display:contents}
-  .gauge-block{order:1;margin-top:14px}
-  .actions{order:2}
-  .handsfree{order:2}
-  .scope{order:3;margin-top:14px}
-  .settings{order:4}
-  .gauge{max-width:184px}
-}
-.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
-.fields input{font-variant-numeric:tabular-nums}
-.timer{font:600 60px/1 var(--rounded);font-variant-numeric:tabular-nums;color:var(--label);margin:6px 0 12px}
+section{padding:76px 0}
+section.first{padding-top:150px}
+.eyebrow{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2.big{font-size:clamp(30px,4.4vw,44px);letter-spacing:-.02em;line-height:1.1;margin:8px 0 14px}
+p.lead{font-size:19px;color:var(--label-2);line-height:1.5;max-width:40em;margin:0}
+.center{text-align:center}.center p.lead{margin:0 auto}
 
-/* lists */
-ul.plain{list-style:none;padding:0;margin:0}
-ul.plain li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:.5px solid var(--separator);position:relative;min-height:44px}
-ul.plain li:first-child{border-top:none}
-.queue li.current b{color:var(--tint)}
-.queue li.current::before{content:"";position:absolute;left:-16px;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--tint)}
-.queue .prog{font-size:13px;color:var(--label-2);font-variant-numeric:tabular-nums}
-.queue .dots{display:inline-flex;gap:3px;margin-left:8px;vertical-align:1px}
-.queue .dots i{width:14px;height:4px;border-radius:2px;background:var(--fill-2)}
-.queue .dots i.on{background:var(--green)}
-.acts{display:flex;gap:2px;flex:none}
-.scroll{overflow-x:auto}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:22px}
-.stats div{background:var(--card);border-radius:var(--radius);padding:12px 14px}
-.stats small{font-size:13px;color:var(--label-2)}
-.stats b{display:block;font:700 26px var(--rounded);font-variant-numeric:tabular-nums;margin-top:2px}
-@media(max-width:480px){.stats b{font-size:22px}}
-#chart{width:100%;height:150px;display:block}
-.bests b{font-family:var(--rounded);font-variant-numeric:tabular-nums}
-.recovery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px 16px;margin-top:12px}
-.rec{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;font-size:15px}
-.rec small{font-size:13px;font-variant-numeric:tabular-nums}
-.rec .meter{grid-column:span 2;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}
-.rec .meter i{display:block;height:100%;border-radius:2px}
-.summary{white-space:pre-wrap;font:15px/1.5 var(--sans);color:var(--label);background:var(--card-2);border-radius:10px;padding:12px;margin:12px 0}
-.strava{border-top:.5px solid var(--separator);margin-top:14px;padding-top:12px}
-.strava code{font:15px var(--mono);background:var(--fill);padding:1px 6px;border-radius:5px;user-select:all}
-#stravaUpload,.strava-btn{background:#FC4C02;color:#fff}
-#stravaOne{margin:6px 0 4px}
-.due{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
-.privacy ul{margin:8px 0 12px;padding-left:18px;color:var(--label-2);font-size:15px}
-.privacy li{margin-bottom:4px}
-#reminders li.off b{color:var(--label-2)}
-.remform{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-top:10px}
-@media(max-width:560px){.remform{grid-template-columns:1fr 1fr}.remform label:first-child{grid-column:span 2}}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.grid{grid-template-columns:1fr}}
+.feature{background:var(--card);border-radius:22px;padding:24px}
+.feature .ic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;background:var(--grad);color:#fff;margin-bottom:14px}
+.feature .ic svg{width:24px;height:24px}
+h3{text-transform:none;letter-spacing:normal}
+.feature h3,.price h3{margin:0 0 6px;font-size:19px;color:var(--label);font-weight:700}
+.lock h3{text-transform:none;letter-spacing:-.01em;font-weight:700}
+.feature p{margin:0;color:var(--label-2);font-size:15.5px;line-height:1.5}
 
-/* tab bar: translucent material, navigation only */
-.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--separator);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tabs button{position:relative;flex:1;max-width:180px;border:none;border-radius:0;background:none;color:var(--label-2);font-size:10px;font-weight:500;min-height:50px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;letter-spacing:.01em}
-.tabs button svg{width:25px;height:25px}
-.tabs button[aria-selected=true]{color:var(--tint)}
-/* home */
-.hero{position:relative;overflow:hidden;border-radius:22px;padding:22px 20px 20px;color:#fff;margin:4px 0 18px;
-  background:radial-gradient(120% 90% at 15% 0%,rgba(255,255,255,.28),transparent 55%),linear-gradient(135deg,#FF7A18 0%,#FF2D55 45%,#5B21E6 100%)}
-.hero::after{content:"";position:absolute;right:-90px;top:-90px;width:300px;height:300px;border-radius:50%;
-  box-shadow:0 0 0 2px rgba(255,255,255,.12),0 0 0 50px rgba(255,255,255,.04),0 0 0 52px rgba(255,255,255,.1),0 0 0 110px rgba(255,255,255,.03),0 0 0 112px rgba(255,255,255,.08);pointer-events:none}
-.hero h1{color:#fff;margin:2px 0 6px;font-size:30px}
-.hero .date{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.85}
-.hero p{margin:0 0 16px;font-size:16px;opacity:.95;max-width:30em}
-.hero .ready{display:flex;align-items:center;gap:16px;margin:10px 0 18px}
-.hero .ring{--p:0;position:relative;width:86px;height:86px;flex:none;display:grid;place-items:center}
-.hero .ring::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.25) 0);
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px))}
-.hero .ring b{font:700 26px/1 var(--rounded);text-align:center}
-.hero .ring b small{display:block;font-size:10px;font-weight:700;letter-spacing:.08em;opacity:.85;margin-top:3px}
-.hero .who{font-size:15px;line-height:1.35}
-.hero .who b{font-size:17px}
-.hero .cta{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1}
-.hero .cta button{background:#fff;color:#C2183F;font-weight:700}
-.hero .cta button.alt{background:rgba(255,255,255,.18);color:#fff}
-.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
-.week div{font-size:12px;color:var(--label-2)}
-.week i{display:block;margin:6px auto 0;width:30px;height:30px;border-radius:50%;background:var(--fill);font:600 13px/30px var(--rounded);font-style:normal;color:var(--label-2)}
-.week i.on{background:linear-gradient(135deg,#FF7A18,#FF2D55);color:#fff}
-.week i.today{box-shadow:0 0 0 2px var(--tint)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
-.stats div{background:var(--fill-2);border-radius:14px;padding:10px 12px}
-.stats b{display:block;font:700 22px var(--rounded)}
-.stats small{color:var(--label-2);font-size:12px}
-.feat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media(max-width:560px){.feat{grid-template-columns:1fr}}
-.feat div{background:var(--fill-2);border-radius:16px;padding:14px}
-.feat b{display:block;margin:6px 0 2px}
-.feat span{font-size:22px}
-.feat p{margin:0;font-size:14px;color:var(--label-2)}
-.get{display:grid;gap:10px}
-.get a,.get div.soon{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:var(--fill-2);color:var(--label);text-decoration:none}
-.get a:hover{background:var(--fill)}
-.get svg{width:28px;height:28px;flex:none}
-.get small{display:block;color:var(--label-2);font-size:13px}
-.get .soon{opacity:.75}
-.modes{margin:0 0 14px}
-dialog#wDlg{max-width:460px;overflow-y:auto}
-.wq{border:none;padding:0;margin:0 0 14px}
-.wq legend{font-weight:600;font-size:15px;margin-bottom:6px}
-.wq legend small,.wq label small{color:var(--label-2);font-weight:400;font-size:13px}
-.wq label{display:inline-flex;align-items:center;gap:6px;margin:0 8px 6px 0;padding:7px 12px;border-radius:999px;background:var(--fill);font-size:15px;cursor:pointer}
-.wq label:has(input:checked){background:var(--tint);color:#fff}
-.wq label:has(input:checked) small{color:rgba(255,255,255,.85)}
-.wq input[type=radio]{position:absolute;opacity:0;pointer-events:none}
-.wq label.wnum{background:none;padding:0}
-.wq label.wnum input{width:110px}
-.wsug{display:flex;gap:12px;align-items:center;margin:10px 0;padding:12px 14px;border-radius:14px;background:var(--fill-2)}
-.wsug b{font:700 22px var(--rounded);white-space:nowrap}
-.wsug strong{font-size:15px}
-.wsug small{display:block;color:var(--label-2);font-size:13px;margin-top:2px}
-.wsug .arrow{font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
-.wsug .up{background:var(--green-soft);color:var(--green)}
-.wsug .down{background:var(--red-soft);color:var(--red)}
-.wsug .keep,.wsug .start{background:var(--tint-soft);color:var(--tint)}
-.lic{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px}
-.lic small{display:block;color:var(--label-2);font-size:13px}
-dialog#licDlg{max-width:420px;padding:22px 20px}
-#licDlg .licHead{text-align:center}
-#licDlg .licHead img{border-radius:15px;display:block;margin:4px auto 10px}
-#licDlg h2{margin:0 0 8px;text-align:center}
-#licDlg #licLead{text-align:center}
-.licList{margin:0 0 16px;padding-left:20px;color:var(--label-2);font-size:15px}
-.licList li{margin-bottom:4px}
-[hidden]{display:none!important}
-.toast{position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--card-2);color:var(--label);padding:12px 18px;border-radius:14px;font-size:15px;z-index:9;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:44px}
+@media(max-width:820px){.shots{grid-template-columns:1fr;max-width:340px;margin-left:auto;margin-right:auto}}
+.shot{text-align:center}
+.shot .phone{margin:0 auto 16px;width:min(250px,100%);box-shadow:0 24px 50px rgba(0,0,0,.18)}
+.shot b{display:block;font-size:17px}
+.shot span{color:var(--label-2);font-size:15px}
+
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px;counter-reset:s}
+@media(max-width:760px){.steps{grid-template-columns:1fr}}
+.steps div{background:var(--card);border-radius:22px;padding:24px;counter-increment:s}
+.steps div::before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--grad);color:#fff;font-weight:700;margin-bottom:12px}
+.steps b{display:block;font-size:18px;margin-bottom:4px}
+.steps p{margin:0;color:var(--label-2);font-size:15.5px;line-height:1.5}
+
+.band{background:var(--card)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+@media(max-width:820px){.split{grid-template-columns:1fr}}
+ul.checks{list-style:none;padding:0;margin:22px 0 0}
+ul.checks li{position:relative;padding-left:32px;margin:0 0 12px;font-size:16.5px;line-height:1.45}
+ul.checks li::before{content:"";position:absolute;left:0;top:3px;width:20px;height:20px;border-radius:50%;background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.lock{border-radius:28px;padding:34px;background:var(--grad);color:#fff;position:relative;overflow:hidden}
+.lock h3{margin:0 0 10px;font-size:26px;color:#fff}
+.lock p{margin:0;opacity:.95;font-size:16.5px;line-height:1.5}
+.lock code{background:rgba(0,0,0,.22);padding:2px 7px;border-radius:6px;font-size:14.5px}
+
+.prices{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px}
+@media(max-width:820px){.prices{grid-template-columns:1fr}}
+.price{background:var(--card);border-radius:22px;padding:26px;display:flex;flex-direction:column}
+.price.hl{box-shadow:0 0 0 2px #FF2D55 inset}
+.price .amt{font:700 38px var(--rounded);margin:10px 0 2px}
+.price .amt small{font-size:16px;font-weight:500;color:var(--label-2)}
+.price p{color:var(--label-2);font-size:15px;line-height:1.5;margin:6px 0 18px;flex:1}
+
+details.faq{background:var(--card);border-radius:18px;padding:18px 22px;margin:0 0 12px}
+details.faq summary{font-weight:600;font-size:17px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px}
+details.faq summary::after{content:"+";color:var(--label-2);font-weight:400;font-size:22px;line-height:1}
+details.faq[open] summary::after{content:"–"}
+details.faq p{color:var(--label-2);line-height:1.55;margin:10px 0 0}
+
+.cta{border-radius:30px;padding:56px 30px;text-align:center;color:#fff;background:var(--grad);position:relative;overflow:hidden}
+.cta h2{font-size:clamp(28px,4vw,40px);margin:0 0 12px;color:#fff}
+.cta p{margin:0 0 26px;opacity:.95;font-size:18px}
+.cta .ctas{justify-content:center}
+footer{padding:36px 0 50px;color:var(--label-2);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px}
+footer nav{display:flex;gap:18px;flex-wrap:wrap}
+footer a{color:var(--label-2)}
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="row" style="gap:12px">
-    <div class="logo"><img src="web/icon.svg" width="28" height="28" alt="" style="border-radius:7px">RepWave</div>
-    <span class="status">Works offline</span>
-  </div>
-  <nav><a href="Directory.html">Catalog</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav>
-</header>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="web/icon.svg" alt="">RepWave</a>
+  <nav><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#pricing">Pricing</a><a href="#open">Open source</a><a class="btn small" href="app.html#home">Open app</a></nav>
+</div></header>
 
-<main>
-<div class="card due" id="dueBanner" hidden role="alert"></div>
-<!-- HOME -->
-<section id="home" data-tab>
-  <div class="card lic" id="licBar" hidden>
-    <div><b id="licBarTitle"></b><small id="licBarText">Then a one-time €5 for lifetime access.</small></div>
-    <button class="primary" id="licBarBuy">Unlock</button>
-  </div>
-  <div class="hero">
-    <div class="date" id="hDate"></div>
-    <h1 id="hHello">Hello</h1>
-    <div class="ready" id="hReady" hidden>
-      <div class="ring" id="hRing"><b><span id="hPct">0</span><small>READY</small></b></div>
-      <div class="who" id="hWho"></div>
+<div class="hero"><div class="fx"></div><div class="wrap">
+  <div>
+    <h1>Lift.<br>We count the reps.</h1>
+    <p class="sub">RepWave counts every rep with your phone or Apple Watch, plans your session from 585 exercises, suggests the right weight and knows which muscles are ready. No account. Nothing leaves your device.</p>
+    <div class="ctas">
+      <a class="btn light" href="app.html#home">Open the web app</a>
+      <a class="btn glass" href="https://github.com/ashishpapanai/RepWAVE/releases/download/android/repwave.apk">Get it for Android</a>
     </div>
-    <p id="hLead">Your strength coach that counts reps with your phone, plans sessions from 585 exercises and keeps everything on your device.</p>
-    <div class="cta"><button id="hStart">Plan today</button><button class="alt" id="hTrain">Start a set</button></div>
+    <small class="note">iPhone and Apple Watch app coming to the App Store.</small>
   </div>
+  <div class="phone"><img src="web/landing/home.webp" alt="RepWave home screen: readiness ring, this week's training and a button to plan today"></div>
+</div></div>
 
-  <div class="card" id="hWeekCard">
-    <div class="row spread"><h2 style="margin:0">This week</h2><span class="tag" id="hStreak"></span></div>
-    <div class="week" id="hWeek" style="margin-top:12px"></div>
-    <div class="stats"><div><b id="hSets">0</b><small>sets</small></div><div><b id="hReps">0</b><small>reps</small></div><div><b id="hVol">0</b><small>kg lifted</small></div></div>
-    <p class="muted" id="hLast" style="margin:14px 0 0;font-size:14px"></p>
+<section class="first" id="features"><div class="wrap center">
+  <div class="eyebrow">Features</div>
+  <h2 class="big">Everything a lifting coach does.<br>Without the subscription.</h2>
+  <p class="lead">Built around the moment you're under the bar: hands-free, phone strapped on, nothing to type.</p>
+  <div class="grid" style="text-align:left">
+    <div class="feature"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
+      <h3>Counts every rep</h3><p>Strap your phone to your arm or wear your Apple Watch. Motion sensors count each rep, buzz when you're done and learn your rhythm from the sets you correct.</p></div>
+    <div class="feature"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></div>
+      <h3>Plans that fit you</h3><p>Pick muscles for an instant smart plan, or describe your day ("upper body, go easy on my shoulder") and let AI build it, on your device or with your own Claude or GPT key.</p></div>
+    <div class="feature"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12"/></svg></div>
+      <h3>Smart weights</h3><p>Five quick questions give you a starting weight for every exercise. After each session RepWave tells you to go up, stay or go lighter.</p></div>
+    <div class="feature"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></div>
+      <h3>Knows your recovery</h3><p>A turnable 3D body shows which muscles are fresh and which are still recovering, so today's plan trains what's ready.</p></div>
+    <div class="feature"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg></div>
+      <h3>Share anywhere</h3><p>Workouts go to Apple Health or Health Connect automatically, to Strava, or as a story-ready image for Instagram, X and WhatsApp.</p></div>
+    <div class="feature"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+      <h3>Private by design</h3><p>No sign-up, no servers, no tracking. Your workouts live on your phone and watch, and you can export or delete them any time.</p></div>
   </div>
+</div></section>
 
-  <div class="card" id="hIntro">
-    <h2>How it works</h2>
-    <div class="feat">
-      <div><span aria-hidden="true">📈</span><b>Counts your reps</b><p>Hold your phone or strap it on. The motion sensors count each rep and tell you when to stop.</p></div>
-      <div><span aria-hidden="true">🧠</span><b>Plans for you</b><p>Pick muscles for a smart plan from the catalog, or describe your session and let AI build it.</p></div>
-      <div><span aria-hidden="true">🔄</span><b>Knows your recovery</b><p>Tracks which muscles are still recovering, so you train what's ready.</p></div>
-      <div><span aria-hidden="true">🔒</span><b>Private by design</b><p>No account. Your workouts stay on this device. Share to Strava only when you choose.</p></div>
-    </div>
+<section class="band"><div class="wrap center">
+  <div class="eyebrow">A look inside</div>
+  <h2 class="big">Simple screens for sweaty hands.</h2>
+  <div class="shots">
+    <div class="shot"><div class="phone"><img src="web/landing/home.webp" alt="Home: readiness and this week" loading="lazy"></div><b>Ready when you are</b><span>Readiness, streak and today's plan in one tap.</span></div>
+    <div class="shot"><div class="phone"><img src="web/landing/train.webp" alt="Train: suggested weight and a looping exercise demo" loading="lazy"></div><b>Know what to lift</b><span>Suggested weight, rep range and a looping demo.</span></div>
+    <div class="shot"><div class="phone"><img src="web/landing/coach.webp" alt="Coach: 3D body with selected and recovering muscles" loading="lazy"></div><b>Train what's ready</b><span>Pick muscles on a 3D body that shows recovery.</span></div>
   </div>
+</div></section>
 
-  <div class="card">
-    <h2>Get the app</h2>
-    <div class="get">
-      <a id="hApk" href="https://github.com/ashishpapanai/RepWAVE/releases/download/android/repwave.apk" download>
-        <svg viewBox="0 0 24 24" fill="#34A853" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.1c-1.77 0-3.43.39-4.92 1.04L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
-        <span><b>Android</b><small>Download the APK · allow "install unknown apps" when asked</small></span></a>
-      <div class="soon">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 1.43c0 1.14-.42 2.2-1.25 3.06-.9.93-1.98 1.47-3.15 1.38a3.2 3.2 0 0 1-.02-.4c0-1.1.48-2.27 1.33-3.12.42-.43.96-.79 1.6-1.07.65-.28 1.26-.43 1.84-.46.02.2.03.4.03.6zM20.6 17.3c-.33.77-.72 1.48-1.17 2.13-.62.88-1.12 1.5-1.51 1.84-.6.55-1.25.84-1.94.85-.5 0-1.1-.14-1.8-.43-.7-.29-1.35-.43-1.94-.43-.62 0-1.28.14-1.99.43-.71.29-1.28.44-1.72.46-.66.03-1.32-.27-1.98-.87-.42-.37-.95-1-1.58-1.9a13.1 13.1 0 0 1-1.67-3.33A12.2 12.2 0 0 1 2.6 12c0-1.47.32-2.74.95-3.8a5.6 5.6 0 0 1 2-2.02 5.37 5.37 0 0 1 2.7-.76c.53 0 1.23.16 2.1.49.86.32 1.42.49 1.66.49.18 0 .8-.2 1.85-.58 1-.36 1.84-.5 2.53-.45 1.87.15 3.28.89 4.21 2.22-1.68 1.02-2.5 2.44-2.49 4.27.02 1.42.53 2.6 1.54 3.55.46.43.97.77 1.54 1.01-.12.36-.26.7-.4 1.04z"/></svg>
-        <span><b>iPhone &amp; Apple Watch</b><small>Coming to the App Store. Developers can build it from the source today.</small></span></div>
-      <a href="#" id="hPwa">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>
-        <span><b>Any phone, right now</b><small>Use it in the browser, or Share → Add to Home Screen</small></span></a>
-    </div>
+<section><div class="wrap center">
+  <div class="eyebrow">How it works</div>
+  <h2 class="big">Three steps. Zero typing mid-set.</h2>
+  <div class="steps" style="text-align:left">
+    <div><b>Plan</b><p>Tap "Plan today" for a session built from muscles that are recovered, or ask the AI coach.</p></div>
+    <div><b>Lift</b><p>Strap your phone on or start on your watch. Reps are counted, rest is timed and the next set starts on its own.</p></div>
+    <div><b>Progress</b><p>Check the count, save, and RepWave adjusts your weights and recovery for next time.</p></div>
   </div>
-</section>
+</div></section>
 
-<!-- COACH -->
-<section id="coach" data-tab hidden>
-  <h1>Coach</h1>
-  <p class="lead">Build a session your way: a smart plan from the muscles you pick, or describe it and let AI build it.</p>
-  <div class="seg modes" role="group" aria-label="Planning mode"><button type="button" data-plan="smart" aria-pressed="true">Smart plan</button><button type="button" data-plan="ai" aria-pressed="false">AI coach</button></div>
-
-
-  <div class="card" data-only="ai">
-    <div class="row spread"><h2 style="margin:0">On-device AI</h2><span class="tag" id="aiState">Not loaded</span></div>
-    <p class="muted">A language model runs in this tab to pick exercises, build sessions and suggest swaps. It can only choose from the catalog, so it never invents exercises or advice. Downloaded once, then cached for offline use.</p>
-    <label style="margin-top:10px">Model<select id="aiModel"></select></label>
-    <p class="muted" id="aiModelNote" style="font-size:13px"></p>
-    <div id="aiKeyBox" hidden>
-      <div class="grid2">
-        <label>API key<input id="aiKey" type="password" autocomplete="off" spellcheck="false"></label>
-        <label>Model ID<input id="aiKeyModel" autocomplete="off" spellcheck="false"></label>
-      </div>
-      <div class="row" style="margin-top:10px"><button class="primary" id="aiKeySave">Save key</button><button class="ghost danger" id="aiKeyForget" hidden>Remove key</button><a id="aiKeyLink" target="_blank" rel="noopener" style="font-size:15px">Get a key ↗</a></div>
-      <p class="muted" style="font-size:13px">The key is stored only in this browser and never included in backups. Your request and the numbered exercise list go straight to the provider, billed to your account. Workout history and recordings are never sent.</p>
-    </div>
-    <div class="bar" id="aiBar" hidden><i></i></div>
-    <div class="row" style="margin-top:12px"><button id="aiLoad">Download and load model</button><button class="ghost danger" id="aiRemove" hidden>Remove model</button></div>
-  </div>
-
-  <div class="card">
-    <h2>Build a session</h2>
-    <div data-only="ai">
-      <label>Describe your session<input id="planAsk" maxlength="200" placeholder="e.g. upper body, go easy on my shoulders"></label>
-    </div>
-    <h3 style="margin-top:14px">Equipment you have</h3>
-    <div class="row" id="gear" style="margin:6px 0 14px;gap:6px"></div>
-    <div data-only="smart">
-    <h3>Quick focus</h3>
-    <div class="row" id="focus" style="gap:6px"></div>
-    <h3>Muscles <span id="muscleCount" style="color:var(--tint)"></span></h3>
-    <p class="muted" style="font-size:13px;margin:0 0 4px">Tap muscles on the body or the list.</p>
-    <div id="musclesMap"></div>
-    <div class="legend" id="pickLegend"><span><i style="background:var(--tint)"></i>Selected</span><span><i style="background:var(--orange);opacity:.6"></i>Recovering</span><span><i style="background:var(--muscle-idle)"></i>Not selected</span></div>
-    <details style="margin-top:10px"><summary style="font-size:14px">Muscle list</summary><div class="muscles" id="muscles" style="margin-top:10px"></div></details>
-    </div>
-    <div class="grid2" style="margin-top:14px">
-      <label>Time (min)<select id="minutes"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
-      <label data-only="smart">Sets per exercise<select id="setsPer"><option>2</option><option selected>3</option><option>4</option></select></label>
-    </div>
-    <div class="row" style="margin-top:14px" data-only="smart"><button class="primary" id="plan">Build my session</button><button class="ghost" id="shuffle" hidden>Shuffle</button></div>
-    <div class="row" style="margin-top:14px" data-only="ai"><button class="primary" id="planAI">Build with AI</button><small class="muted" id="planAINote"></small></div>
-    <p class="muted" data-only="smart" style="font-size:13px;margin:8px 0 0">Picks proven exercises for each muscle from the catalog, with your equipment, sensor-countable lifts first. No AI needed.</p>
-    <div id="planOut"></div>
-  </div>
-  <div class="card" id="findCard">
-    <h2>Find an exercise</h2>
-    <form class="ask" id="askForm"><input id="ask" placeholder="e.g. dumbbell chest press without a bench" aria-label="Describe an exercise" autocomplete="off"><button class="primary">Find</button></form>
-    <div class="row" style="margin-top:10px;gap:6px" id="examples"></div>
-    <div id="answer"></div>
-  </div>
-</section>
-
-<!-- TRAIN -->
-<section id="train" data-tab hidden>
-  <h1>Train</h1>
-  <div class="card live">
-    <span class="corner-tr"></span><span class="corner-bl"></span>
-    <div class="title-row">
-      <div style="min-width:0">
-        <span class="eyebrow">Now</span>
-        <h2 id="tName">Pick an exercise</h2>
-        <div id="tMeta"></div>
-      </div>
-      <button class="ghost" id="tPick">Change</button>
-    </div>
-    <p id="tCue"></p>
-    <div class="wsug" id="tSuggest" hidden></div>
-    <div id="tDemo"></div>
-    <div class="seg" id="modeRow" role="group" aria-label="Counting mode">
-      <button data-mode="sensor" aria-pressed="true">Phone sensor</button>
-      <button data-mode="tap" aria-pressed="false">Tap to count</button>
-    </div>
-    <div class="strap" id="strap">
-      <svg viewBox="0 0 160 90" aria-hidden="true">
-        <path d="M4 34C40 31 84 34 112 39L112 59C84 63 40 66 4 65Z" fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5"/>
-        <path d="M110 38C118 35 126 35 131 38L131 60C126 63 118 63 110 60Z" fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5"/>
-        <g fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5"><rect x="127" y="37" width="22" height="6" rx="3"/><rect x="128" y="43.5" width="25" height="6" rx="3"/><rect x="128" y="50" width="23" height="6" rx="3"/><rect x="127" y="56" width="18" height="5.5" rx="2.75"/></g>
-        <path d="M116 39C119 31 126 26 133 25C136 25 137 28 135 30C130 33 126 36 124 40" fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5" stroke-linejoin="round"/>
-        <rect x="38" y="28" width="52" height="42" rx="6" fill="#3A3A3C" stroke="#0A84FF" stroke-width="1.5"/>
-        <path d="M38 34h52M38 64h52" stroke="#636366" stroke-width="2"/>
-        <rect x="44" y="34" width="40" height="30" rx="4" fill="#1C1C1E" stroke="#636366"/>
-        <path d="M49 51h5l3-8 4 14 4-10 3 4h11" stroke="#30D158" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-        <path d="M100 22q10-8 20 0" stroke="#0A84FF" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-        <path d="M117 18l3 4-5 1" stroke="#0A84FF" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <div style="min-width:0">
-        <b>Strap your phone on first</b>
-        <p id="strapTip">Use an armband or sports strap on the forearm of the arm that moves, close to the wrist. A phone lying on the bench or loose in a pocket can't count reps.</p>
-        <label class="check">Say each rep out loud <input type="checkbox" class="switch" id="speak"></label>
-      </div>
-    </div>
-
-    <div class="split" style="margin-top:14px">
-      <div class="gauge-block">
-        <div class="gauge" id="gauge"><div class="gauge-inner"><small>Reps</small><div class="big" id="tCount" aria-live="polite">0</div></div></div>
-        <div class="readout"><span id="tStatus">Ready</span><span id="tTimer">0:00</span></div>
-      </div>
-      <div class="scope">
-        <div class="scope-head"><b>Motion</b><span id="scopeAxis">Live</span></div>
-        <canvas id="wave" aria-label="Live acceleration"></canvas>
-        <button class="tap" id="tapPad" hidden>Tap for each rep</button>
-        <div class="scope-foot"><span>Rep threshold</span><span class="thr">Counted rep</span></div>
-      </div>
-    </div>
-
-    <div class="actions">
-      <button class="go" id="tStart">Start</button>
-      <button id="tEnd" disabled>End</button>
-    </div>
-    <label class="check handsfree"><span>Hands-free<br><small>Save each set and start the next after rest</small></span><input type="checkbox" class="switch" id="handsFree"></label>
-    <details class="settings"><summary>Rep counter tuning</summary>
-      <p class="muted" id="calibNote" style="font-size:13.5px;margin:10px 0 0"></p>
-      <div class="grid2" style="margin-top:10px">
-        <label>Threshold <output id="thOut"></output> g<small class="muted" style="display:block;font-weight:400">How strong a movement must be to count. Raise it if extra reps are counted.</small><input type="range" id="th" min="0.05" max="0.8" step="0.01"></label>
-        <label>Cooldown <output id="cdOut"></output> s<small class="muted" style="display:block;font-weight:400">Shortest time between two reps. Raise it if slow reps count twice.</small><input type="range" id="cd" min="0.3" max="2" step="0.05"></label>
-        <label>Rest between sets<select id="restLen"><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option><option value="120">2 min</option></select></label>
-      </div>
-      <p class="muted" style="font-size:13.5px">After you tap Start set you get 3 seconds to strap the phone on. The set ends on its own after 8 seconds without a rep. With hands-free on, it saves after 5 seconds (change any value to stop that) and the next set starts when rest ends.</p>
-    </details>
-  </div>
-
-  <div class="card" id="review" hidden>
-    <h2>Review set</h2>
-    <p class="muted">Check the count before saving. Sensor counts are estimates.</p>
-    <div class="fields">
-      <label>Reps<input id="rReps" type="number" min="1" inputmode="numeric"></label>
-      <label>Weight (kg)<input id="rKg" type="number" min="0" step="any" inputmode="decimal" placeholder="optional"></label>
-      <label>RPE<input id="rRpe" type="number" min="1" max="10" step="0.5" inputmode="decimal" placeholder="1–10"></label>
-    </div>
-    <div class="row"><button class="primary" id="rSave" style="min-height:52px;flex:1">Save set</button><button class="ghost danger" id="rDiscard">Discard</button></div>
-  </div>
-
-  <div class="card" id="rest" hidden>
-    <div class="row spread"><span class="eyebrow">Rest</span><button class="ghost" id="restSkip">Skip</button></div>
-    <div class="timer" id="restTime">1:30</div>
-    <div class="row"><button id="restMinus" class="mono">−15 s</button><button id="restPlus" class="mono">+15 s</button></div>
-  </div>
-
-  <div class="card" id="queueCard" hidden>
-    <div class="row spread"><h2 style="margin:0">Session</h2><div class="row" style="gap:2px"><button class="ghost" id="queueSave">Save as routine</button><button class="ghost danger" id="queueClear">Clear</button></div></div>
-    <ul class="plain queue" id="queue"></ul>
-  </div>
-</section>
-
-<!-- MY PLAN -->
-<section id="mine" data-tab hidden>
-  <h1>My plan</h1>
-  <div class="card privacy">
-    <div class="row spread"><h2 style="margin:0">Yours, on this device</h2><span class="tag cyan">No account · No server</span></div>
-    <ul>
-      <li>Your log, saved exercises, routines and reminders are stored only in this browser. RepWave has no server, no analytics and no sign-in.</li>
-      <li>Nothing is sent anywhere unless you choose to: downloading the AI model, or exporting a file you keep.</li>
-      <li>Clearing this site's data or using private browsing erases it, so keep a backup. <b>Save backup</b> opens your share sheet: pick iCloud Drive, Google Drive, Files or email. Your cloud, your file.</li>
+<section class="band" id="privacy"><div class="wrap split">
+  <div>
+    <div class="eyebrow">Privacy</div>
+    <h2 class="big">Your data is yours. Literally.</h2>
+    <p class="lead">RepWave is software you run, not a service you sign up for.</p>
+    <ul class="checks">
+      <li>No account, no email, no login</li>
+      <li>Workouts, recordings and settings stay on your device</li>
+      <li>The on-device AI runs offline once downloaded</li>
+      <li>Health, Strava or social sharing only when you choose</li>
+      <li>Export everything as a file, or delete it with one tap</li>
     </ul>
-    <p class="mono" id="backupState" style="font-size:12px;margin:0 0 10px"></p>
-    <div class="row" style="gap:6px">
-      <button class="primary" id="backup">Save backup</button>
-      <label class="ghost" style="color:var(--tint);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Restore backup<input type="file" id="restore" accept=".json,application/json" hidden></label>
-      <button class="ghost danger" id="wipe">Delete everything</button>
-    </div>
   </div>
+  <div class="lock"><h3>Nothing to breach</h3><p>We don't run a database of your workouts, so there's nothing to leak, sell or lose. If you use your own AI key, only your request and a numbered exercise list go to that provider, never your history.</p></div>
+</div></section>
 
-  <div class="card">
-    <h2>Saved exercises</h2>
-    <ul class="plain" id="favorites"></ul>
+<section id="pricing"><div class="wrap center">
+  <div class="eyebrow">Pricing</div>
+  <h2 class="big">Pay once, or not at all.</h2>
+  <p class="lead">No subscriptions, ever.</p>
+  <div class="prices" style="text-align:left">
+    <div class="price"><h3>Web app</h3><div class="amt">Free</div><p>The full app in your browser. Add it to your home screen and it works offline.</p><a class="btn ghost" href="app.html#home">Open the web app</a></div>
+    <div class="price hl"><h3>Android app</h3><div class="amt">€5 <small>once, for life</small></div><p>7 days free, then one payment for every feature and every future update. Saves to Health Connect.</p><a class="btn" href="https://github.com/ashishpapanai/RepWAVE/releases/download/android/repwave.apk">Download APK</a></div>
+    <div class="price"><h3>iPhone + Apple Watch</h3><div class="amt">Soon</div><p>Rep counting on your wrist, Apple Health, Apple Intelligence plans. Coming to the App Store.</p><a class="btn ghost" href="#open">Build it yourself</a></div>
   </div>
+</div></section>
 
-  <div class="card">
-    <h2>Routines</h2>
-    <ul class="plain" id="routines"></ul>
+<section class="band" id="open"><div class="wrap split">
+  <div>
+    <div class="eyebrow">Open source</div>
+    <h2 class="big">Read every line. Build it yourself.</h2>
+    <p class="lead">RepWave's code is public on GitHub. Check exactly what it does with your data, suggest improvements, or build the apps yourself for free. Buying the app supports its development.</p>
+    <div class="ctas" style="margin-top:24px"><a class="btn" href="https://github.com/ashishpapanai/RepWAVE">View on GitHub</a><a class="btn ghost" href="https://github.com/ashishpapanai/RepWAVE#readme">Read the docs</a></div>
   </div>
+  <div class="lock"><h3>For builders</h3><p>Web app in plain JavaScript, iPhone and watch in SwiftUI with llama.cpp, Android with Capacitor. Run <code>bash Apple/install.sh</code> to put it on your own iPhone and Apple Watch.</p></div>
+</div></section>
 
-  <div class="card">
-    <div class="row spread"><h2 style="margin:0">Reminders</h2><span class="tag" id="notifyState"></span></div>
-    <p class="muted" style="font-size:14px">Reminders are checked on this device. Notifications appear while RepWave is open or installed and running. Your browser can't wake a closed web page without a server, and RepWave doesn't use one. For reminders when RepWave is closed, tap <b>Calendar</b> to add the reminder to your own calendar app with an alert.</p>
-    <div class="row" style="margin:6px 0 4px">
-      <button id="notifyAsk">Allow notifications</button>
-      <span class="muted" id="notifyDenied" hidden style="font-size:13.5px">Notifications are blocked. You can allow them in your browser's site settings, or use Calendar.</span>
-    </div>
-    <div class="remform">
-      <label>What<select id="remWhat"></select></label>
-      <label>Time<input type="time" id="remTime" value="18:00"></label>
-      <label>Alert<select id="remLead"><option value="0">At start</option><option value="10">10 min before</option><option value="30">30 min before</option></select></label>
-    </div>
-    <h3>Days</h3>
-    <div class="row" id="remDays" style="gap:6px"></div>
-    <button class="primary" id="remAdd" style="margin-top:14px">Add reminder</button>
-    <ul class="plain" id="reminders" style="margin-top:14px"></ul>
-  </div>
-</section>
+<section><div class="wrap" style="max-width:780px">
+  <div class="center"><div class="eyebrow">FAQ</div><h2 class="big">Questions</h2></div>
+  <details class="faq"><summary>Do I need an account?</summary><p>No. There's nothing to sign up for. Open the app and start lifting.</p></details>
+  <details class="faq"><summary>How does my phone count reps?</summary><p>Strap it to the moving arm or leg, as the app shows for each exercise. Its motion sensors detect each repetition. If a count is off, fix it before saving and RepWave tunes itself to your rhythm over your next sets.</p></details>
+  <details class="faq"><summary>Which devices work?</summary><p>Any modern phone in the browser. The Android app runs on Android 8 and later. The iPhone app needs iOS 18, and the watch app watchOS 11. Apple Intelligence plans need an iPhone that supports it.</p></details>
+  <details class="faq"><summary>Is the AI sending my data somewhere?</summary><p>The built-in model runs on your device. Only if you add your own Claude or GPT key does your request (and a numbered list of exercises) go to that provider. Your history never does.</p></details>
+  <details class="faq"><summary>Is this medical advice?</summary><p>No. Plans, weights and recovery are general guidance for healthy adults. Lift with good form and talk to a professional if you have an injury or condition.</p></details>
+</div></section>
 
-<!-- LOG -->
-<section id="log" data-tab hidden>
-  <h1>Log</h1>
-  <div class="stats" id="stats"></div>
-  <div class="card">
-    <div class="row spread"><h2 style="margin:0">Muscle recovery</h2><span class="tag">Estimate · last 7 days</span></div>
-    <div id="recoveryMap"></div>
-    <div class="legend"><span><i style="background:var(--green)"></i>Ready</span><span><i style="background:var(--orange)"></i>Recovering</span><span><i style="background:var(--red)"></i>Fatigued</span><span><i style="background:var(--green);opacity:.35"></i>Not trained in 7 days</span></div>
-    <details style="margin-top:10px"><summary style="font-size:14px">Per muscle</summary><div class="recovery" id="recovery"></div></details>
-    <p class="muted" style="font-size:13px;margin-top:10px">Estimated from your logged sets and RPE. Large muscles get up to 72 h, smaller ones 48 h. A rough guide, not a medical measure. Listen to your body.</p>
-    <button class="ghost" id="trainRecovered">Build a session from recovered muscles</button>
-  </div>
-  <div class="card">
-    <div class="row spread"><h2 style="margin:0">Share a workout</h2><select id="shareDay" aria-label="Workout day" style="width:auto"></select></div>
-    <pre class="summary" id="shareText"></pre>
-    <div class="row" style="gap:6px">
-      <button class="primary" id="shareImage">Share image</button>
-      <button id="shareSummary">Share text</button>
-      <button id="stravaUpload" hidden>Upload to Strava</button>
-      <button id="shareStrava">Strava file (.tcx)</button>
-      <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener" id="stravaUploadPage" style="font-size:15px">Upload it on Strava ↗</a>
-    </div>
-    <div class="hc" id="hcBox" hidden>
-      <label class="check"><span><b>Save workouts to Health Connect</b><br><small id="hcNote">Each workout is saved automatically when you finish. Strava, Google Fit and others can import it from there.</small></span><input type="checkbox" class="switch" id="hcOn"></label>
-    </div>
-    <div class="strava">
-      <div class="row spread"><b>Strava</b><span class="tag" id="stravaState">Not connected</span></div>
-      <p class="muted" id="stravaNote" style="font-size:13px">Connect once to upload workouts with one tap. RepWave has no server: you use your own free Strava API app, and its keys stay in this browser.</p>
-      <div class="row" id="stravaOne" hidden><button id="stravaShared" class="strava-btn">Connect with Strava</button></div>
-      <details id="stravaSetup">
-        <summary id="stravaOwnLabel">Connect Strava</summary>
-        <ol>
-          <li>Open <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> and create an app. Any name and website work.</li>
-          <li>Set <b>Authorization Callback Domain</b> to <code id="stravaDomain"></code></li>
-          <li>Paste the Client ID and Client Secret below, then tap Connect and allow “Upload your activities”.</li>
-        </ol>
-        <div class="grid2">
-          <label>Client ID<input id="stravaId" inputmode="numeric" autocomplete="off" placeholder="12345"></label>
-          <label>Client Secret<input id="stravaSecret" type="password" autocomplete="off" placeholder="40 characters"></label>
-        </div>
-        <div class="row" style="margin-top:10px"><button class="primary" id="stravaConnect">Connect</button></div>
-        <p class="muted" style="font-size:13px">The secret is stored only on this device and is never included in backups. New Strava apps work for your own account straight away.</p>
-      </details>
-      <div class="row" id="stravaLinked" hidden><a id="stravaLast" target="_blank" rel="noopener" hidden>View on Strava</a><button class="ghost danger" id="stravaOff">Disconnect</button></div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="row spread"><h2 style="margin:0">Volume</h2><span class="tag">Last 14 days · kg</span></div>
-    <canvas id="chart" aria-label="Daily volume in kilograms for the last 14 days"></canvas>
-  </div>
-  <div class="card">
-    <h2>Add a set manually</h2>
-    <div class="fields" style="grid-template-columns:2fr 1fr 1fr 1fr">
-      <label>Exercise<input id="mName" list="names" placeholder="Exercise" style="font-family:var(--sans)"></label>
-      <label>Reps<input id="mReps" type="number" min="1" inputmode="numeric"></label>
-      <label>kg<input id="mKg" type="number" min="0" step="any" inputmode="decimal"></label>
-      <label>RPE<input id="mRpe" type="number" min="1" max="10" step="0.5" inputmode="decimal"></label>
-    </div>
-    <datalist id="names"></datalist>
-    <button class="primary" id="mAdd">Add set</button>
-  </div>
-  <div class="card">
-    <div class="row spread"><h2 style="margin:0">History</h2>
-      <div class="row" style="gap:4px"><button class="ghost" id="exportCsv">Export CSV</button><label class="ghost" style="color:var(--tint);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Import CSV<input type="file" id="importCsv" accept=".csv,text/csv" hidden></label></div>
-    </div>
-    <div class="scroll"><table><thead><tr><th>When</th><th>Exercise</th><th>Reps</th><th>kg</th><th>RPE</th><th></th></tr></thead><tbody id="history"></tbody></table></div>
-    <p class="muted" id="emptyLog">No sets yet.</p>
-  </div>
-  <div class="card">
-    <h2>Personal bests</h2>
-    <p class="muted">Estimated one-rep max (Epley formula) from your heaviest logged sets. A rough guide only.</p>
-    <ul class="plain bests" id="bests"></ul>
-  </div>
-  <p class="muted" style="font-size:13px">Your log is stored in this browser only. Export regularly: clearing site data or private browsing erases it. Not medical or coaching advice.</p>
-</section>
-</main>
+<section style="padding-top:20px"><div class="wrap">
+  <div class="cta"><h2>Your next rep is on us.</h2><p>Open RepWave in your browser. No download, no sign-up.</p>
+    <div class="ctas"><a class="btn light" href="app.html#home">Open the web app</a><a class="btn glass" href="https://github.com/ashishpapanai/RepWAVE/releases/download/android/repwave.apk">Get it for Android</a></div></div>
+</div></section>
 
-<nav class="tabs" role="tablist">
-  <button role="tab" data-go="home" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
-  <button role="tab" data-go="coach" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Coach</button>
-  <button role="tab" data-go="train" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Train</button>
-  <button role="tab" data-go="mine" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>My plan</button>
-  <button role="tab" data-go="log" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Log</button>
-</nav>
-<dialog id="swapDlg" aria-labelledby="swapTitle">
-  <form method="dialog" class="row spread"><h2 id="swapTitle" style="margin:0">Swap exercise</h2><button class="ghost" value="close">Done</button></form>
-  <p class="muted" id="swapFrom"></p>
-  <div class="ask"><input id="swapWhy" maxlength="120" placeholder="Why? e.g. shoulder hurts, no bench"><button class="primary" id="swapAsk">Ask AI</button></div>
-  <p class="muted" id="swapNote" style="font-size:13px"></p>
-  <ul class="plain swaps" id="swapList"></ul>
-</dialog>
-<dialog id="wDlg" aria-labelledby="wTitle">
-  <form method="dialog" id="wForm">
-    <h2 id="wTitle" style="margin:0 0 4px">Smart weights</h2>
-    <p class="muted" style="margin:0 0 14px;font-size:15px">Five quick questions to pick your starting weights. Then RepWave adjusts them from the sets you log. Stays on this device.</p>
-    <fieldset class="wq"><legend>1. Your goal</legend>
-      <label><input type="radio" name="goal" value="strength">Get stronger <small>4–6 reps</small></label>
-      <label><input type="radio" name="goal" value="muscle" checked>Build muscle <small>8–12 reps</small></label>
-      <label><input type="radio" name="goal" value="endurance">Tone and endurance <small>12–20 reps</small></label></fieldset>
-    <fieldset class="wq"><legend>2. How long have you been lifting?</legend>
-      <label><input type="radio" name="level" value="new" checked>New <small>under 6 months</small></label>
-      <label><input type="radio" name="level" value="some">A while <small>6 months–2 years</small></label>
-      <label><input type="radio" name="level" value="experienced">Experienced <small>2+ years</small></label></fieldset>
-    <fieldset class="wq"><legend>3. Body weight</legend>
-      <label class="wnum"><input type="number" name="bw" min="30" max="250" step="0.5" inputmode="decimal" required placeholder="70"> kg</label></fieldset>
-    <fieldset class="wq"><legend>4. Sex <small>used only for typical strength levels</small></legend>
-      <label><input type="radio" name="sex" value="female">Woman</label>
-      <label><input type="radio" name="sex" value="male">Man</label>
-      <label><input type="radio" name="sex" value="other" checked>Prefer not to say</label></fieldset>
-    <fieldset class="wq"><legend>5. Smallest weight jump you have</legend>
-      <label><input type="radio" name="step" value="1">1 kg</label>
-      <label><input type="radio" name="step" value="2" checked>2 kg</label>
-      <label><input type="radio" name="step" value="2.5">2.5 kg</label></fieldset>
-    <div class="row" style="margin-top:14px"><button class="primary" value="save" id="wSave">Save</button><button class="ghost" value="cancel" formnovalidate>Not now</button></div>
-    <p class="muted" style="font-size:12px;margin:12px 0 0">General guidance for healthy adults, not medical advice. Always pick a weight you can control with good form.</p>
-  </form>
-</dialog>
-<dialog id="licDlg" aria-labelledby="licTitle">
-  <div class="licHead"><img src="web/icon.svg" width="64" height="64" alt=""><h2 id="licTitle">Unlock RepWave</h2></div>
-  <p id="licLead">One payment of <b>€5</b>, yours for life. No subscription, no account, and your data stays on your phone.</p>
-  <ul class="licList"><li>Every feature, including future updates</li><li>Rep counting, smart and AI plans, recovery</li><li>Supports an independent, open-source app</li></ul>
-  <button class="go" id="licBuy" style="width:100%">Buy lifetime licence · €5</button>
-  <p class="muted" style="font-size:13px;margin:10px 0 16px;text-align:center">Opens a secure checkout. Your key arrives by email.</p>
-  <label>Already bought it? Enter your key<input id="licKey" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"></label>
-  <div class="row" style="margin-top:10px"><button class="primary" id="licActivate">Activate</button><button class="ghost" id="licLater">Not now</button></div>
-  <p id="licMsg" role="status" style="font-size:14px;margin:10px 0 0"></p>
-  <p class="muted" style="font-size:12px;margin:14px 0 0">Prefer free? RepWave is open source: use it in the browser at ashishpapanai.github.io/RepWAVE or build it yourself.</p>
-</dialog>
-<div class="toast" id="toast" hidden role="status"></div>
-<script type="module" src="web/app.js"></script>
+<footer><div class="wrap">
+  <span>© RepWave · Exercise photos: Free Exercise DB (public domain)</span>
+  <nav><a href="app.html#home">Web app</a><a href="Directory.html">Exercise catalog</a><a href="https://github.com/ashishpapanai/RepWAVE">GitHub</a><a href="https://github.com/ashishpapanai/RepWAVE#readme">Docs</a></nav>
+</div></footer>
 </body>
 </html>

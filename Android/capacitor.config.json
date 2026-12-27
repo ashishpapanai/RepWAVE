@@ -3,7 +3,7 @@
   "appName": "RepWave",
   "webDir": "www",
   "server": {
-    "url": "https://ashishpapanai.github.io/RepWAVE/#home",
+    "url": "https://ashishpapanai.github.io/RepWAVE/app.html#home",
     "allowNavigation": ["ashishpapanai.github.io", "www.strava.com", "strava.com"],
     "errorPath": "offline.html"
   },

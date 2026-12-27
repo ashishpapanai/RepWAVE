@@ -4,7 +4,7 @@ Open Directory.html in a browser to search 585 entries offline. Use the filters 
 
 ## Web app (no watch or install needed)
 
-index.html is a browser version for people who don't use the phone or watch apps. Serve the repository root over HTTPS (GitHub Pages works) or locally with `python3 -m http.server 8000`, then open it on a phone. It runs offline after the first visit and can be installed to the home screen.
+index.html is the landing page and app.html the browser version for people who don't use the phone or watch apps. Serve the repository root over HTTPS (GitHub Pages works) or locally with `python3 -m http.server 8000`, then open it on a phone. It runs offline after the first visit and can be installed to the home screen.
 
 - **Coach**: describe an exercise in plain words. The same keyword search as the iPhone app runs in web/search.js. When 2–9 exercises match, the optional on-device model picks one by number under a one-digit grammar. The model is Qwen2.5 0.5B Instruct Q4_K_M (about 491 MB), run by [wllama](https://github.com/ngxson/wllama) 3.13.0 in WebAssembly. Only catalog text is shown. **Build a session** picks 3–6 exercises for the muscles you tap (or a preset such as Push, Pull or Recovered), your equipment, time and sets.
 - **Train**: counts reps with the phone's motion sensor using the same detector as Zepp/page/counter.js, or by tapping. **The phone must be strapped on**, using an armband on the forearm of the moving arm (upper arm or chest for squats and lunges). The page shows a placement tip for each exercise. Hands-free flow:
