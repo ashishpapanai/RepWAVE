@@ -64,4 +64,42 @@ struct WorkoutSession: Identifiable {
         if !chart.isEmpty { text += "\n\nMuscles worked\n" + chart.joined(separator: "\n") }
         return text + "\nTracked with RepWave"
     }
+
+    /// A Garmin TCX file that Strava's upload page (strava.com/upload) accepts: time and the summary,
+    /// with average heart rate at each set when the watch measured it. Same format as web/share.js.
+    var tcx: String {
+        let iso = ISO8601DateFormatter()
+        let end = max(self.end, start.addingTimeInterval(300))
+        func esc(_ t: String) -> String { t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;") }
+        var points = "          <Trackpoint><Time>\(iso.string(from: start))</Time><DistanceMeters>0</DistanceMeters></Trackpoint>\n"
+        for s in sets { if let hr = s.hr_avg { points += "          <Trackpoint><Time>\(iso.string(from: s.timestamp))</Time><DistanceMeters>0</DistanceMeters><HeartRateBpm><Value>\(Int(hr))</Value></HeartRateBpm></Trackpoint>\n" } }
+        points += "          <Trackpoint><Time>\(iso.string(from: end))</Time><DistanceMeters>0</DistanceMeters></Trackpoint>\n"
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+          <Activities>
+            <Activity Sport="Other">
+              <Id>\(iso.string(from: start))</Id>
+              <Lap StartTime="\(iso.string(from: start))">
+                <TotalTimeSeconds>\(Int(end.timeIntervalSince(start)))</TotalTimeSeconds>
+                <DistanceMeters>0</DistanceMeters>
+                <Calories>0</Calories>
+                <Intensity>Active</Intensity>
+                <TriggerMethod>Manual</TriggerMethod>
+                <Track>
+        \(points)        </Track>
+              </Lap>
+              <Notes>\(esc(summary))</Notes>
+            </Activity>
+          </Activities>
+        </TrainingCenterDatabase>
+
+        """
+    }
+
+    /// The TCX written to a temporary file, ready for the share sheet.
+    var tcxFile: URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("RepWave \(day.formatted(.iso8601.year().month().day())).tcx")
+        return (try? tcx.write(to: url, atomically: true, encoding: .utf8)) != nil ? url : nil
+    }
 }

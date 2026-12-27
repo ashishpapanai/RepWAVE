@@ -217,7 +217,6 @@ struct Creator: View {
 
 struct History: View {
     @EnvironmentObject private var library: Library
-    @ObservedObject private var strava = Strava.shared
     @ObservedObject private var heart = Heart.shared
     @State private var exportURL: URL?
     @State private var newWeight = ""
@@ -269,9 +268,6 @@ struct History: View {
                 Text("Your log lives only on this iPhone and watch. Save a backup to iCloud Drive to move it to a new phone; restoring adds sets without duplicating.")
             }
             Section {
-                NavigationLink { StravaSettings() } label: {
-                    LabeledContent("Strava", value: strava.connected ? (strava.athlete ?? "Connected") : "Not connected")
-                }
                 if let exportURL { ShareLink("Export all sets (CSV)", item: exportURL) }
             } footer: { Text(library.status) }
         }
@@ -326,9 +322,7 @@ struct SessionRow: View {
 struct SessionDetail: View {
     let day: Date
     @EnvironmentObject private var library: Library
-    @ObservedObject private var strava = Strava.shared
     @State private var image: Image?
-    @State private var uploading = false
     @Environment(\.dismiss) private var dismiss
 
     private var w: WorkoutSession? { WorkoutSession.group(library.entries).first { $0.day == day } }
@@ -374,24 +368,17 @@ struct SessionDetail: View {
                         }
                     }
                 }
-                Section("Share") {
+                Section {
                     if let image {
                         ShareLink(item: image, preview: SharePreview("RepWave workout", image: image)) { Label("Share image", systemImage: "photo") }
                     }
                     ShareLink(item: w.summary) { Label("Share text", systemImage: "text.alignleft") }
-                    if strava.connected {
-                        let key = w.day.formatted(.iso8601.year().month().day())
-                        if let id = strava.uploaded[key] {
-                            Link(destination: URL(string: "https://www.strava.com/activities/\(id)")!) { Label("Open on Strava", systemImage: "checkmark.circle.fill") }
-                        } else {
-                            Button { uploading = true; Task { _ = await strava.upload(w); uploading = false } } label: {
-                                Label(uploading ? "Uploading…" : "Upload to Strava", systemImage: "arrow.up.circle")
-                            }.disabled(uploading)
-                        }
-                    } else {
-                        NavigationLink { StravaSettings() } label: { Label("Connect Strava", systemImage: "link") }
+                    if let file = w.tcxFile {
+                        ShareLink(item: file) { Label("Strava file (.tcx)", systemImage: "square.and.arrow.up") }
                     }
-                    if !strava.error.isEmpty { Text(strava.error).font(.footnote).foregroundStyle(.red) }
+                    Link(destination: URL(string: "https://www.strava.com/upload/select")!) { Label("Upload it on Strava", systemImage: "arrow.up.right.square") }
+                } header: { Text("Share") } footer: {
+                    Text("For Strava: save the .tcx to Files, open strava.com/upload (in Safari, use the desktop site), choose the file and set the sport to Weight Training. The exercises and muscle chart are in its description.")
                 }
             }
             .navigationTitle(w.start.formatted(.dateTime.weekday(.abbreviated).day().month()))
@@ -473,33 +460,6 @@ struct ShareCard: View {
             Text(v).font(.system(size: 30, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
             Text(l).font(.caption.bold()).opacity(0.8)
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
-    }
-}
-
-struct StravaSettings: View {
-    @ObservedObject private var strava = Strava.shared
-    @State private var id = ""
-    @State private var secret = ""
-    @State private var busy = false
-    var body: some View {
-        Form {
-            if strava.connected {
-                Section { LabeledContent("Connected", value: strava.athlete ?? "Strava") }
-                Section { Button("Disconnect", role: .destructive) { strava.disconnect() } }
-            } else {
-                Section {
-                    TextField("Client ID", text: $id).keyboardType(.numberPad)
-                    SecureField("Client Secret", text: $secret)
-                    Button(busy ? "Connecting…" : "Connect Strava") { busy = true; Task { await strava.connect(clientId: id, secret: secret); busy = false } }
-                        .disabled(busy || id.isEmpty || secret.isEmpty)
-                } footer: {
-                    Text("RepWave has no server, so you use your own free Strava API app: open strava.com/settings/api, create an app with Authorization Callback Domain **localhost**, and paste its Client ID and Secret here. They stay in this iPhone's Keychain.")
-                }
-            }
-            if !strava.error.isEmpty { Text(strava.error).foregroundStyle(.red) }
-        }
-        .navigationTitle("Strava")
-        .onAppear { if id.isEmpty { id = strava.clientId } }
     }
 }
 

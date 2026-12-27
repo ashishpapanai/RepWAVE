@@ -625,7 +625,16 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
       <button class="ghost" id="hcHeart" hidden>Allow heart rate for each set ›</button>
     </div>
     <div class="strava">
-      <div class="row spread"><b>Strava</b><span class="tag" id="stravaState">Not connected</span></div>
+      <b>Strava</b>
+      <ol class="muted" style="font-size:14px;margin:6px 0 0;padding-left:20px">
+        <li>Tap <b>Strava file (.tcx)</b> and save it to Files or Downloads.</li>
+        <li>Open <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener">strava.com/upload</a> (on a phone, switch your browser to the desktop site) and choose the file.</li>
+        <li>Set the sport to <b>Weight Training</b> and save. The exercises and muscle chart are in the description.</li>
+      </ol>
+      <p class="muted" style="font-size:13px">No Strava account link or keys needed, and nothing is sent anywhere until you upload it yourself.</p>
+    </div>
+    <div class="strava" id="stravaApi" hidden>
+      <div class="row spread"><b>Strava upload</b><span class="tag" id="stravaState">Not connected</span></div>
       <p class="muted" id="stravaNote" style="font-size:13px">Connect once to upload workouts with one tap. RepWave has no server: you use your own free Strava API app, and its keys stay in this browser.</p>
       <div class="row" id="stravaOne" hidden><button id="stravaShared" class="strava-btn">Connect with Strava</button></div>
       <details id="stravaSetup">

@@ -980,8 +980,8 @@ $('shareSummary').onclick = async () => {
 }
 $('shareStrava').onclick = async () => {
   const daySets = shareSets()
-  const r = await deliver(`repwave-${$('shareDay').value}.tcx`, tcx(daySets), 'application/vnd.garmin.tcx+xml')
-  if (r !== 'cancelled') toast('Saved. Tap “Upload it on Strava”, choose the file, and set the sport to Weight Training. Free, no subscription needed.')
+  const r = await deliver(`repwave-${$('shareDay').value}.tcx`, tcx(daySets, chartOf(daySets)), 'application/vnd.garmin.tcx+xml')
+  if (r !== 'cancelled') toast('Saved. Open strava.com/upload, choose the file and set the sport to Weight Training.')
 }
 // Strava: person's own API app, keys and tokens only in this browser
 const strava = makeStrava({store: localStorage, fetch: (...a) => fetch(...a), shared: {clientId: config.stravaClientId, tokenUrl: config.stravaTokenUrl}})
@@ -989,6 +989,9 @@ const nonce = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.t
 const here = () => location.origin + location.pathname
 function renderStrava() {
   const st = strava.status(), s = strava.state()
+  // The file is the default. Direct upload only shows when the site offers one-tap Connect, or for
+  // someone who already linked their own Strava API app.
+  $('stravaApi').hidden = !(strava.hasShared() || st !== 'none')
   $('stravaDomain').textContent = location.hostname || 'localhost'
   $('stravaState').textContent = st === 'connected' ? (s.athlete ? `Connected · ${s.athlete}` : 'Connected') : st === 'keys' ? 'Not authorised' : 'Not connected'
   $('stravaState').className = 'tag' + (st === 'connected' ? ' ok' : '')
@@ -1020,7 +1023,7 @@ $('stravaUpload').onclick = async () => {
   b.disabled = true
   try {
     const first = summary(daySets, chartOf(daySets)).split('\n')
-    const r = await strava.upload({tcx: tcx(daySets), name: first[0], description: first.slice(1).join('\n'), externalId: `repwave-${day}`, onStatus: t => b.textContent = t})
+    const r = await strava.upload({tcx: tcx(daySets, chartOf(daySets)), name: first[0], description: first.slice(1).join('\n'), externalId: `repwave-${day}`, onStatus: t => b.textContent = t})
     toast(r.duplicate ? 'Already on Strava' : 'Uploaded to Strava as Weight Training')
   } catch (e) {
     toast(e.status === 401 ? 'Strava access expired or revoked. Connect again.' : e instanceof TypeError ? 'Could not reach Strava. Check your connection.' : e.message)

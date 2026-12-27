@@ -26,7 +26,7 @@ export function summary(daySets, muscles = []) {
 }
 
 /** A Garmin TCX file Strava's "Upload activity" page accepts. No GPS or heart rate: time and notes only. */
-export function tcx(daySets) {
+export function tcx(daySets, muscles = []) {
   const times = daySets.map(s => Date.parse(s.timestamp)).sort((a, b) => a - b)
   const start = new Date(times[0]), end = new Date(Math.max(times.at(-1) + 120e3, times[0] + 300e3))
   const secs = Math.round((end - start) / 1000), iso = d => d.toISOString().replace(/\.\d+Z$/, 'Z')
@@ -46,7 +46,7 @@ export function tcx(daySets) {
           <Trackpoint><Time>${iso(end)}</Time><DistanceMeters>0</DistanceMeters></Trackpoint>
         </Track>
       </Lap>
-      <Notes>${xml(summary(daySets))}</Notes>
+      <Notes>${xml(summary(daySets, muscles))}</Notes>
     </Activity>
   </Activities>
 </TrainingCenterDatabase>
