@@ -21,8 +21,48 @@ struct RepwavePhone: App {
             }
             .tint(Color(red: 1, green: 0.18, blue: 0.33))
             .scrollDismissesKeyboard(.immediately)
+            .overlay(alignment: .top) { LiveSetBanner().animation(.spring, value: library.live) }
             .environmentObject(library)
         }
+    }
+}
+
+/// "Start on watch": opens RepWave on the Apple Watch and starts this exercise there.
+struct StartOnWatchButton: View {
+    @EnvironmentObject private var library: Library
+    let exercise: Exercise
+    var kg: Double = 0
+    var body: some View {
+        Button { library.startOnWatch(exercise, kg: kg) } label: { Image(systemName: "applewatch.radiowaves.left.and.right") }
+            .buttonStyle(.bordered).tint(.pink).accessibilityLabel("Start \(exercise.name) on Apple Watch")
+    }
+}
+
+/// Follows the set running on the watch: live reps and heart rate, shown above every tab.
+struct LiveSetBanner: View {
+    @EnvironmentObject private var library: Library
+    var body: some View {
+        if let live = library.live, Date.now.timeIntervalSince(live.at) < 120 {
+            HStack(spacing: 12) {
+                Image(systemName: "applewatch").font(.title3)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(live.exercise).font(.subheadline.bold()).lineLimit(1)
+                    Text(label(live)).font(.caption).opacity(0.9)
+                }
+                Spacer()
+                if live.phase == "recording" || live.phase == "review" {
+                    Text("\(live.reps)").font(.system(.title, design: .rounded).bold()).monospacedDigit()
+                }
+                if let bpm = live.bpm { Label("\(Int(bpm))", systemImage: "heart.fill").font(.caption.bold()) }
+            }
+            .foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 10)
+            .background(LinearGradient(colors: [Color(red: 1, green: 0.48, blue: 0.09), Color(red: 1, green: 0.18, blue: 0.33), Color(red: 0.36, green: 0.13, blue: 0.9)], startPoint: .leading, endPoint: .trailing), in: Capsule())
+            .padding(.horizontal).padding(.top, 4)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+    private func label(_ l: LiveSet) -> String {
+        switch l.phase { case "recording": "Counting on your watch"; case "review": "Check the count on your watch"; case "rest": "Resting"; default: "Ready on your watch" }
     }
 }
 
@@ -140,9 +180,13 @@ struct Creator: View {
                 Text(library.status)
                 Button("Retry sync") { library.sync() }
                 ForEach(library.exercises) { exercise in
-                    VStack(alignment: .leading) {
-                        Text(exercise.name).bold()
-                        if !exercise.cue.isEmpty { Text(exercise.cue).font(.subheadline) }
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(exercise.name).bold()
+                            if !exercise.cue.isEmpty { Text(exercise.cue).font(.subheadline) }
+                        }
+                        Spacer()
+                        StartOnWatchButton(exercise: exercise)
                     }
                 }
             }

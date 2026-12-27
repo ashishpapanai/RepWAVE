@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="web/icon-180.png">
 <link rel="stylesheet" href="web/theme.css">
 <style>
-body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+body{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .topbar,main{width:min(760px,100%);margin:auto;padding-left:16px;padding-right:16px}
 .topbar{padding-top:env(safe-area-inset-top)}
 .card{margin:10px 0 22px}
@@ -205,13 +205,14 @@ ul.plain li:first-child{border-top:none}
 @media(max-width:560px){.remform{grid-template-columns:1fr 1fr}.remform label:first-child{grid-column:span 2}}
 
 /* tab bar: translucent material, navigation only */
-.buildbar{position:sticky;bottom:calc(58px + env(safe-area-inset-bottom));z-index:4;margin:16px -4px 0;padding:10px 4px;background:linear-gradient(to top,var(--bg) 70%,transparent);flex-wrap:wrap}
+.buildbar{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:4;margin:16px -4px 0;padding:10px 4px;background:linear-gradient(to top,var(--bg) 70%,transparent);flex-wrap:wrap}
 button.build{flex:1;min-height:52px;font-size:17px;font-weight:700;border-radius:999px;background:linear-gradient(90deg,#FF7A18,#FF2D55 50%,#5B21E6);color:#fff;box-shadow:0 8px 22px rgba(255,45,85,.35)}
 button.build:disabled{opacity:.45;box-shadow:none}
-.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--separator);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;background:var(--bar);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);border:.5px solid var(--separator);border-radius:999px;box-shadow:0 8px 30px rgba(0,0,0,.18);display:flex;justify-content:center;padding:5px;z-index:5}
 .tabs button{position:relative;flex:1;max-width:180px;border:none;border-radius:0;background:none;color:var(--label-2);font-size:10px;font-weight:500;min-height:50px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;letter-spacing:.01em}
 .tabs button svg{width:25px;height:25px}
-.tabs button[aria-selected=true]{color:var(--tint)}
+.tabs button{border-radius:999px!important}
+.tabs button[aria-selected=true]{color:var(--tint);background:var(--fill-2)}
 /* home */
 .hero{position:relative;overflow:hidden;border-radius:22px;padding:22px 20px 20px;color:#fff;margin:4px 0 18px;
   background:radial-gradient(120% 90% at 15% 0%,rgba(255,255,255,.28),transparent 55%),linear-gradient(135deg,#FF7A18 0%,#FF2D55 45%,#5B21E6 100%)}

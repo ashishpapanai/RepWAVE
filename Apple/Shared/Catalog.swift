@@ -109,6 +109,7 @@ struct LiftDetail: View {
                 do { try library.add(Exercise(name: lift.name, cue: lift.cue)) }
                 catch { self.error = error.localizedDescription }
             }.disabled(library.exercises.contains { $0.name == lift.name })
+            Button("Start on Apple Watch") { library.startOnWatch(Exercise(name: lift.name, cue: lift.cue)) }
             Text(error)
             #endif
             Section("Instructions") {

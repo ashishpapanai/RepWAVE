@@ -28,7 +28,29 @@ struct Entry: Codable, Identifiable {
     }
 }
 
+/// Phone → watch: "start this exercise now".
+struct StartRequest: Codable, Hashable, Identifiable {
+    var id = UUID()
+    let exercise: String
+    let cue: String
+    let kg: Double
+    var sent = Date()
+}
+
+/// Watch → phone: the set in progress, so the phone can follow along.
+struct LiveSet: Codable, Equatable {
+    let exercise: String
+    let reps: Int
+    /// ready, recording, review, rest, done
+    let phase: String
+    let bpm: Double?
+    var at = Date()
+}
+
 final class Library: NSObject, ObservableObject, WCSessionDelegate {
+    /// On the watch: a set the phone asked to start. On the phone: the watch's live set.
+    @Published var startRequest: StartRequest?
+    @Published var live: LiveSet?
     @Published private(set) var exercises = Exercise.defaults
     @Published private(set) var entries: [Entry] = []
     @Published var status = "Connecting…"
@@ -90,6 +112,36 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
         } catch { status = error.localizedDescription }
     }
 
+    /// Wakes the watch app (through a HealthKit workout, the only way iOS can open it) and asks it
+    /// to start this exercise. Delivered right away if the watch app is reachable, else queued.
+    func startOnWatch(_ exercise: Exercise, kg: Double = 0) {
+        let req = StartRequest(exercise: exercise.name, cue: exercise.cue, kg: kg)
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired else { status = "No Apple Watch paired"; return }
+        guard session.isWatchAppInstalled else { status = "Install RepWave on your watch first"; return }
+        WatchLauncher.open()
+        guard let data = try? encoder.encode(req) else { return }
+        status = "Starting \(exercise.name) on your watch…"
+        // The watch app may take a moment to launch: try live messages for a few seconds, then queue.
+        Task { @MainActor in
+            for _ in 0..<8 {
+                if session.isReachable {
+                    session.sendMessage(["start": data], replyHandler: nil) { [weak self] e in DispatchQueue.main.async { self?.status = e.localizedDescription } }
+                    self.status = "Started on your watch"
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+            session.transferUserInfo(["start": data])
+            self.status = "Open RepWave on your watch to start"
+        }
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        guard let data = message["live"] as? Data, let live = try? decoder.decode(LiveSet.self, from: data) else { return }
+        DispatchQueue.main.async { self.live = live.phase == "done" ? nil : live }
+    }
+
     func session(_ session: WCSession, didReceive file: WCSessionFile) {
         guard let raw = file.metadata?["id"] as? String, let id = UUID(uuidString: raw) else { return }
         let target = folder.appendingPathComponent("motion-\(id).csv")
@@ -128,6 +180,21 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
             status = "Set queued for phone"
         } catch { status = error.localizedDescription }
     }
+
+    /// Tells the phone what the current set is doing (only while the phone app is open).
+    func sendLive(_ live: LiveSet) {
+        let s = WCSession.default
+        guard s.activationState == .activated, s.isReachable, let data = try? encoder.encode(live) else { return }
+        s.sendMessage(["live": data], replyHandler: nil, errorHandler: nil)
+    }
+
+    private func receiveStart(_ data: Any?) {
+        guard let data = data as? Data, let req = try? decoder.decode(StartRequest.self, from: data),
+              Date().timeIntervalSince(req.sent) < 120 else { return }   // a stale queued request is ignored
+        DispatchQueue.main.async { self.startRequest = req }
+    }
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { receiveStart(message["start"]) }
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) { receiveStart(userInfo["start"]) }
 
     func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         guard let data = context["library"] as? Data else { return }

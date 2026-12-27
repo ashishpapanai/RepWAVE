@@ -1,13 +1,24 @@
 import SwiftUI
 import WatchKit
+import HealthKit
+
+/// Launched from the phone (WatchLauncher): start the strength workout right away.
+final class WatchDelegate: NSObject, WKApplicationDelegate {
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
+        Task { @MainActor in try? await Workout.shared.ensureRunning() }
+    }
+}
 
 @main
 struct RepwaveWatch: App {
+    @WKApplicationDelegateAdaptor(WatchDelegate.self) private var delegate
     @StateObject private var library = Library()
+    @State private var started: StartRequest?
     @StateObject private var workout = Workout.shared
     var body: some Scene {
         WindowGroup {
             NavigationStack {
+                Group {
                 #if DEBUG
                 // Simulator screenshots: launch with `-screen ready|recording|review|rest` to open a set directly.
                 if let screen = UserDefaults.standard.string(forKey: "screen") {
@@ -16,7 +27,13 @@ struct RepwaveWatch: App {
                 #else
                 home
                 #endif
-            }.environmentObject(library).environmentObject(workout)
+                }
+                .navigationDestination(item: $started) { req in
+                    SetScreen(exercise: Exercise(name: req.exercise, cue: req.cue), start: req)
+                }
+            }
+            .onChange(of: library.startRequest) { _, req in if let req { started = req; library.startRequest = nil } }
+            .environmentObject(library).environmentObject(workout)
         }
     }
 
@@ -82,9 +99,11 @@ struct SetScreen: View {
     @AppStorage("restSeconds") private var restSeconds = 60
     private let lift: Lift?
     private let preview: String?
-    init(exercise: Exercise, preview: String? = nil) {
+    private let start: StartRequest?
+    init(exercise: Exercise, preview: String? = nil, start: StartRequest? = nil) {
         self.exercise = exercise
         self.preview = preview
+        self.start = start
         let match = Lift.find(exercise.name)
         lift = match
         _threshold = State(initialValue: match?.threshold ?? 0.4)
@@ -135,6 +154,13 @@ struct SetScreen: View {
          .navigationBarBackButtonHidden(recorder.phase != .ready)
          .task(id: recorder.phase) { await review() }
          .task(id: rest == nil) { await resting() }
+         // Started from the phone: use its weight and begin straight away.
+         .task { if let start, recorder.phase == .ready { if start.kg > 0 { kg = start.kg }; begin() } }
+         // Let the phone follow the set live.
+         .onChange(of: recorder.reps) { _, _ in shareLive() }
+         .onChange(of: recorder.phase) { _, _ in shareLive() }
+         .onChange(of: rest == nil) { _, _ in shareLive() }
+         .onDisappear { library.sendLive(LiveSet(exercise: exercise.name, reps: 0, phase: "done", bpm: nil)) }
          #if DEBUG
          .onAppear {
              switch preview {
@@ -145,6 +171,11 @@ struct SetScreen: View {
              }
          }
          #endif
+    }
+
+    private func shareLive() {
+        let phase = rest != nil ? "rest" : { switch recorder.phase { case .recording, .starting: "recording"; case .review: "review"; case .ready: "ready" } }()
+        library.sendLive(LiveSet(exercise: exercise.name, reps: recorder.reps, phase: phase, bpm: Workout.shared.bpm))
     }
 
     private func begin() {

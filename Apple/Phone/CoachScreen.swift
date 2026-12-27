@@ -121,6 +121,8 @@ struct CoachScreen: View {
                             }
                             Spacer()
                             Button("Swap") { swapping = item }.buttonStyle(.borderless)
+                            StartOnWatchButton(exercise: Exercise(name: item.lift.name, cue: detail(item, short: true) + " · " + item.lift.cue),
+                                               kg: (suggestion(item)?.kg).flatMap { $0 } ?? 0)
                         }
                     }
                     .onDelete { plan.remove(atOffsets: $0) }
