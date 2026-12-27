@@ -27,6 +27,17 @@ label>input,label>select{display:block;width:100%;margin-top:6px;font-weight:400
 .bar{height:4px;border-radius:2px;background:var(--raised);overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);width:0}
 .warn{color:var(--crimson)}
+.bodymap{display:block;width:100%;max-width:440px;margin:6px auto 4px;--bm-idle:#1A2636}
+.bodymap.compact{max-width:260px;margin:10px 0 4px}
+.bm-outline{fill:none;stroke:var(--line-strong);stroke-width:2.6}
+.bm-skin{fill:#111A26}
+.bm-muscle{stroke:var(--bg);stroke-width:1.3;transition:fill .15s,fill-opacity .15s}
+.bodymap[role=group] .bm-muscle{cursor:pointer}
+.bodymap[role=group] .bm-muscle:hover{stroke:var(--cyan);stroke-width:1.6}
+.bm-muscle:focus-visible{outline:none;stroke:var(--cyan);stroke-width:2.4}
+.bm-cap{font:11px var(--mono);fill:var(--ink-3);letter-spacing:.12em}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;font:11px var(--mono);color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .muscles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px}
 .muscles fieldset{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10px;margin:0;min-width:0}
 .muscles legend{font:10.5px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3);padding:0 4px}
@@ -190,7 +201,10 @@ ul.plain li:first-child{border-top:none}
     <h3>Quick focus</h3>
     <div class="row" id="focus" style="gap:6px"></div>
     <h3>Muscles <span id="muscleCount" style="color:var(--cyan)"></span></h3>
-    <div class="muscles" id="muscles"></div>
+    <p class="muted" style="font-size:13px;margin:0 0 4px">Tap muscles on the body or the list.</p>
+    <div id="musclesMap"></div>
+    <div class="legend" id="pickLegend"><span><i style="background:var(--volt)"></i>Selected</span><span><i style="background:var(--crimson);opacity:.6"></i>Recovering</span><span><i style="background:#1A2636;border:1px solid var(--line-strong)"></i>Not selected</span></div>
+    <details style="margin-top:10px"><summary style="font-size:14px">Muscle list</summary><div class="muscles" id="muscles" style="margin-top:10px"></div></details>
     <div class="grid2" style="margin-top:14px">
       <label>Time (min)<select id="minutes"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
       <label>Sets per exercise<select id="setsPer"><option>2</option><option selected>3</option><option>4</option></select></label>
@@ -342,7 +356,9 @@ ul.plain li:first-child{border-top:none}
   <div class="stats" id="stats"></div>
   <div class="card">
     <div class="row spread"><h2 style="margin:0">Muscle recovery</h2><span class="tag">Estimate · last 7 days</span></div>
-    <div class="recovery" id="recovery"></div>
+    <div id="recoveryMap"></div>
+    <div class="legend"><span><i style="background:var(--volt)"></i>Ready</span><span><i style="background:var(--cyan)"></i>Recovering</span><span><i style="background:var(--crimson)"></i>Fatigued</span><span><i style="background:var(--volt);opacity:.3"></i>Not trained in 7 days</span></div>
+    <details style="margin-top:10px"><summary style="font-size:14px">Per muscle</summary><div class="recovery" id="recovery"></div></details>
     <p class="muted" style="font-size:13px;margin-top:10px">Estimated from your logged sets and RPE. Large muscles get up to 72 h, smaller ones 48 h. A rough guide, not a medical measure. Listen to your body.</p>
     <button class="ghost" id="trainRecovered">Build a session from recovered muscles</button>
   </div>

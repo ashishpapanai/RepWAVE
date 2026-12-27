@@ -4,6 +4,7 @@ import * as ai from './coach.js'
 import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
+import {bodyMap} from './body.js'
 
 const $ = id => document.getElementById(id)
 const el = (tag, props = {}, ...kids) => {
@@ -53,7 +54,16 @@ function exerciseCard(hit, note) {
   const pills = el('div')
   for (const t of [r.equipment, r.level, ...(r.primaryMuscles || []), profileLabel(r.profile)].filter(Boolean))
     pills.append(el('span', {className: 'tag', textContent: t}))
-  box.append(pills, el('p', {textContent: r.cue}))
+  box.append(pills)
+  if (r.primaryMuscles?.length) {
+    const prim = r.primaryMuscles, sec = r.secondaryMuscles || []
+    box.append(bodyMap({compact: true, label: 'Muscles worked: ' + [...prim, ...sec].join(', '),
+      style: m => prim.includes(m) ? {fill: css('--volt'), title: NAME[m] + ' · primary'} : sec.includes(m) ? {fill: css('--cyan'), opacity: .7, title: NAME[m] + ' · secondary'} : null}),
+      el('div', {className: 'legend', style: 'justify-content:flex-start'},
+        el('span', {}, el('i', {style: 'background:var(--volt)'}), 'Primary'),
+        ...(sec.length ? [el('span', {}, el('i', {style: 'background:var(--cyan);opacity:.7'}), 'Secondary')] : [])))
+  }
+  box.append(el('p', {textContent: r.cue}))
   if (r.motion) box.append(el('p', {className: 'muted', textContent: 'Wrist motion: ' + r.motion}))
   if (r.mistake) box.append(el('p', {className: 'muted', textContent: 'Watch for: ' + r.mistake}))
   if (r.instructions?.length) {
@@ -198,6 +208,13 @@ function renderMuscles() {
     }
     fs.append(row); box.append(fs)
   }
+  $('musclesMap').replaceChildren(bodyMap({label: 'Tap muscles to select them',
+    style: m => {
+      const on = prefs.muscles.includes(m), rec = recAll[m], tired = rec && rec.pct < READY
+      const title = `${NAME[m] || m}${on ? ' · selected' : ''}${tired ? ` · ${rec.pct}% recovered, ready in about ${rec.readyIn} h` : ''}`
+      return on ? {fill: css('--volt'), title, pressed: true} : tired ? {fill: css('--crimson'), opacity: .5, title, pressed: false} : {title, pressed: false}
+    },
+    onTap: m => { prefs.muscles = prefs.muscles.includes(m) ? prefs.muscles.filter(x => x !== m) : [...prefs.muscles, m]; savePrefs(); renderMuscles() }}))
   $('muscleCount').textContent = `· ${prefs.muscles.length} selected`
   $('focus').querySelectorAll('button').forEach(b => {
     const set = b.textContent === 'Recovered' ? recoveredMuscles() : PRESETS.find(p => p[0] === b.textContent)[1]
@@ -574,6 +591,13 @@ function renderLog() {
 }
 function renderRecovery() {
   const rec = recovery(sets, rows)
+  $('recoveryMap').replaceChildren(bodyMap({label: 'Estimated recovery by muscle',
+    style: m => {
+      const r = rec[m]
+      if (!r) return {fill: css('--volt'), opacity: .3, title: `${NAME[m] || m} · not trained in 7 days`}
+      const fill = r.pct >= READY ? css('--volt') : r.pct >= 50 ? css('--cyan') : css('--crimson')
+      return {fill, title: `${NAME[m] || m} · ${r.pct}% recovered${r.pct < READY ? `, ready in about ${r.readyIn} h` : ''}`}
+    }}))
   const names = ORDER.slice().sort((a, b) => (rec[a]?.pct ?? 100) - (rec[b]?.pct ?? 100))
   $('recovery').replaceChildren(...names.map(m => {
     const r = rec[m], pct = r?.pct ?? 100
