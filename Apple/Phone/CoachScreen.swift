@@ -105,13 +105,6 @@ struct CoachScreen: View {
                 } label: {
                     LabeledContent("Smart weights", value: profile.map { $0.goal == "strength" ? "Strength" : $0.goal == "endurance" ? "Endurance" : "Muscle" } ?? "Set up · 5 questions")
                 }
-                if mode == "smart" {
-                    Button("Build my session") { typing = false; smartBuild() }.bold()
-                        .disabled(muscles.isEmpty || gear.isEmpty)
-                } else {
-                    Button(busy ? "Thinking…" : "Build with AI") { typing = false; Task { await build() } }.bold()
-                        .disabled(busy || !ready || gear.isEmpty)
-                }
                 ForEach(notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
                 if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.secondary) }
                 if !error.isEmpty { Text(error).foregroundStyle(.orange) }
@@ -146,6 +139,7 @@ struct CoachScreen: View {
         }
         .navigationTitle("Coach")
         .scrollDismissesKeyboard(.immediately)
+        .safeAreaInset(edge: .bottom) { buildButton }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { if !plan.isEmpty { EditButton() } }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false; hideKeyboard() } }
@@ -181,6 +175,27 @@ struct CoachScreen: View {
             text += " @ " + Weights.label(w, item.lift) + (w.action == "up" ? " ↑" : w.action == "down" ? " ↓" : "")
         }
         return short ? text : text + " · \(item.lift.primaryMuscles.first ?? "") · \(item.lift.equipment)"
+    }
+
+    /// Pinned above the tab bar so it's always in reach.
+    private var buildButton: some View {
+        let ai = mode != "smart"
+        let off = ai ? (busy || !ready || gear.isEmpty) : (muscles.isEmpty || gear.isEmpty)
+        return Button {
+            typing = false
+            if ai { Task { await build() } } else { smartBuild() }
+        } label: {
+            Label(ai ? (busy ? "Thinking…" : "Build with AI") : (plan.isEmpty ? "Build my session" : "Rebuild session"),
+                  systemImage: ai ? "sparkles" : "bolt.fill")
+                .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
+                .foregroundStyle(.white)
+                .background(LinearGradient(colors: [Color(red: 1, green: 0.48, blue: 0.09), Color(red: 1, green: 0.18, blue: 0.33), Color(red: 0.36, green: 0.13, blue: 0.9)],
+                                           startPoint: .leading, endPoint: .trailing), in: Capsule())
+                .opacity(off ? 0.45 : 1)
+        }
+        .disabled(off)
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .background(.bar)
     }
 
     private func smartBuild() {

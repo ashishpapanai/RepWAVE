@@ -205,6 +205,9 @@ ul.plain li:first-child{border-top:none}
 @media(max-width:560px){.remform{grid-template-columns:1fr 1fr}.remform label:first-child{grid-column:span 2}}
 
 /* tab bar: translucent material, navigation only */
+.buildbar{position:sticky;bottom:calc(58px + env(safe-area-inset-bottom));z-index:4;margin:16px -4px 0;padding:10px 4px;background:linear-gradient(to top,var(--bg) 70%,transparent);flex-wrap:wrap}
+button.build{flex:1;min-height:52px;font-size:17px;font-weight:700;border-radius:999px;background:linear-gradient(90deg,#FF7A18,#FF2D55 50%,#5B21E6);color:#fff;box-shadow:0 8px 22px rgba(255,45,85,.35)}
+button.build:disabled{opacity:.45;box-shadow:none}
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bar);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--separator);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .tabs button{position:relative;flex:1;max-width:180px;border:none;border-radius:0;background:none;color:var(--label-2);font-size:10px;font-weight:500;min-height:50px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;letter-spacing:.01em}
 .tabs button svg{width:25px;height:25px}
@@ -386,8 +389,8 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
       <label>Time (min)<select id="minutes"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
       <label data-only="smart">Sets per exercise<select id="setsPer"><option>2</option><option selected>3</option><option>4</option></select></label>
     </div>
-    <div class="row" style="margin-top:14px" data-only="smart"><button class="primary" id="plan">Build my session</button><button class="ghost" id="shuffle" hidden>Shuffle</button></div>
-    <div class="row" style="margin-top:14px" data-only="ai"><button class="primary" id="planAI">Build with AI</button><small class="muted" id="planAINote"></small></div>
+    <div class="row buildbar" data-only="smart"><button class="primary build" id="plan">⚡ Build my session</button><button class="ghost" id="shuffle" hidden>Shuffle</button></div>
+    <div class="row buildbar" data-only="ai"><button class="primary build" id="planAI">✦ Build with AI</button><small class="muted" id="planAINote"></small></div>
     <p class="muted" data-only="smart" style="font-size:13px;margin:8px 0 0">Picks proven exercises for each muscle from the catalog, with your equipment, sensor-countable lifts first. No AI needed.</p>
     <div id="planOut"></div>
   </div>
