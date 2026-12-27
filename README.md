@@ -22,6 +22,14 @@ index.html is the landing page and app.html the browser version for people who d
 
 Download `repwave.apk` from the website's Home page (or the [android release](https://github.com/ashishpapanai/RepWAVE/releases/tag/android)) and open it; allow installing from your browser when asked. The app is a Capacitor shell around the live site, so web updates reach it without a new APK. `.github/workflows/android.yml` rebuilds and re-signs it when `Android/` changes; each build has a higher version code and the same signing key, so it installs over the previous one and keeps your data. The signing key lives in the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, with a local backup that must not be lost (losing it means users must uninstall to update).
 
+### Watches
+
+Both phone apps work the same way with a watch. Tap **Start on watch** on the phone (on Android it's on Train; on iPhone it's on Exercises, Coach plan rows and catalog details). RepWave opens on the watch and starts the set. While you lift, the phone shows a live banner with reps and heart rate, and the saved sets land in the phone's log.
+
+- **Apple Watch:** installed together with the iPhone app (`Apple/install.sh`).
+- **Wear OS** (Pixel Watch, Galaxy Watch and others): download `repwave-wear.apk` from the [android release](https://github.com/ashishpapanai/RepWAVE/releases/tag/android). Turn on Developer options and Wireless debugging on the watch, then run `adb pair <ip:port>`, `adb connect <ip:port>` and `adb install repwave-wear.apk`. It is signed with the phone app's key, which Wear OS requires before the two can talk. Source: `Android/wear`, with the phone side in `Android/plugins/wear-link`.
+- **Fitbit** trackers can't run third-party apps, so there is no RepWave screen on them. Sleep, resting heart rate and HRV from Fitbit reach the Android app through Health Connect and feed recovery.
+
 ### AI sessions and swaps
 
 - **Build with AI**: describe the session ("upper body, go easy on my shoulders"). The model picks the exercises, order, sets and reps from a shortlist of catalog exercises that fit your equipment; recovering muscles are flagged to it. Code only checks the answer (real exercises, sensible reps, fits your time).
