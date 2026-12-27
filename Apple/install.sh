@@ -37,8 +37,17 @@ fi
 # Bundle IDs must be unique to your team.
 prefix=${APP_PREFIX:-dev.repwave.$(echo "$team" | tr 'A-Z' 'a-z')}
 
-json=$(mktemp)
+# Watches that can't run the newest watchOS (e.g. Apple Watch SE 2 stays on watchOS 26) need the
+# matching older Xcode for the watch step. Install it next to the current one, e.g.
+# /Applications/Xcode-26.6.app, or point WATCH_XCODE at it. The iPhone still uses the default Xcode.
+watch_dev=""
+wx=${WATCH_XCODE:-$(ls -d /Applications/Xcode-26*.app 2>/dev/null | sort -V | tail -1)}
+[ -n "$wx" ] && [ -d "$wx/Contents/Developer" ] && watch_dev="$wx/Contents/Developer" && echo "Using $(basename "$wx") for the Apple Watch"
+wrun() { if [ -n "$watch_dev" ]; then DEVELOPER_DIR="$watch_dev" "$@"; else "$@"; fi; }
+
+json=$(mktemp); wjson=$(mktemp)
 xcrun devicectl list devices --json-output "$json" >/dev/null 2>&1 || true
+wrun xcrun devicectl list devices --json-output "$wjson" >/dev/null 2>&1 || true
 device=$(python3 -I - "$json" <<'PY' || true
 import json, sys
 try: devs = json.load(open(sys.argv[1]))["result"]["devices"]
@@ -58,7 +67,7 @@ if [ "$device" = DEVMODE ]; then
 fi
 # The watch has to be registered with your team, or watchOS refuses the app
 # ("its integrity could not be verified"). The Mac sees the watch through the iPhone.
-watch=$(python3 -I - "$json" <<'PY' || true
+watch=$(python3 -I - "$wjson" <<'PY' || true
 import json, sys
 try: devs = json.load(open(sys.argv[1]))["result"]["devices"]
 except Exception: devs = []
@@ -70,7 +79,7 @@ for d in devs:
         print(hw.get("udid") or d.get("identifier")); break
 PY
 )
-rm -f "$json"
+rm -f "$json" "$wjson"
 if [ -z "$device" ]; then
   echo "No ready iPhone found. Connect it by cable (or the same Wi-Fi after pairing once), unlock it, tap Trust,"
   echo "and turn on Settings > Privacy & Security > Developer Mode. Then run this script again."
@@ -85,13 +94,15 @@ if [ "$watch" = DEVMODE ]; then
   watch=""
 elif [ -n "$watch" ]; then
   echo "Registering your Apple Watch ($watch) for signing…"
-  xcodebuild -project Repwave.xcodeproj -scheme RepwaveWatch -configuration Release \
-    -destination "id=$watch" -derivedDataPath build -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+  wrun xcodebuild -project Repwave.xcodeproj -scheme RepwaveWatch -configuration Release \
+    -destination "id=$watch" -derivedDataPath build-watch -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
     DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic APP_PREFIX="$prefix" build | tail -3
 else
   echo "Your Apple Watch isn't visible to this Mac, so the watch app can't be signed for it yet."
   echo "Keep the watch unlocked and near the iPhone, open Xcode > Window > Devices and Simulators until"
   echo "the watch shows under the iPhone (first time can take several minutes), then run this again."
+  echo "If Xcode says the watch needs an older Xcode (watchOS 26, e.g. Apple Watch SE 2), install that Xcode"
+  echo "as /Applications/Xcode-26.6.app next to this one; this script then uses it for the watch."
 fi
 xcodebuild -project Repwave.xcodeproj -scheme Repwave -configuration Release \
   -destination "id=$device" -derivedDataPath build -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
@@ -103,7 +114,9 @@ echo
 echo "Installed. If iOS says 'Untrusted Developer': Settings > General > VPN & Device Management > your Apple ID > Trust."
 if [ -n "$watch" ]; then
   echo "Installing on the Apple Watch…"
-  if xcrun devicectl device install app --device "$watch" build/Build/Products/Release-watchos/RepwaveWatch.app; then
+  wapp=build/Build/Products/Release-watchos/RepwaveWatch.app
+  [ -n "$watch_dev" ] && [ -d build-watch/Build/Products/Release-watchos/RepwaveWatch.app ] && wapp=build-watch/Build/Products/Release-watchos/RepwaveWatch.app
+  if wrun xcrun devicectl device install app --device "$watch" "$wapp"; then
     echo "Watch app installed."
   else
     echo "Direct watch install failed. Open the Watch app on the iPhone > My Watch > RepWave > Install."
