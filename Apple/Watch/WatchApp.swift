@@ -87,7 +87,10 @@ struct WorkoutBanner: View {
 struct SetScreen: View {
     let exercise: Exercise
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var workout: Workout
     @StateObject private var recorder = Recorder()
+    /// Digital Crown value while reviewing; mirrors the rep count.
+    @State private var crown = 0.0
     @State private var kg = 0.0
     @State private var rpe = 8.0
     @State private var experiment = false
@@ -111,46 +114,36 @@ struct SetScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack {
-                if !recorder.message.isEmpty { Text(recorder.message).foregroundStyle(.yellow) }
+            VStack(spacing: 10) {
+                if !recorder.message.isEmpty {
+                    Text(recorder.message).font(.footnote).multilineTextAlignment(.center)
+                        .foregroundStyle(recorder.message.hasPrefix("Saved") ? .green : recorder.message.hasPrefix("Set done") ? .secondary : .yellow)
+                }
                 switch recorder.phase {
                 case .ready:
-                    if let rest {
-                        Text("Rest").font(.caption)
-                        Text(String(format: "%d:%02d", rest / 60, rest % 60)).font(.system(size: 40, weight: .bold, design: .monospaced))
-                        Button("Start now") { self.rest = nil; begin() }.tint(.green)
-                        Button("Stop resting") { self.rest = nil }
-                        Button("Finish workout") { self.rest = nil; Task { await Workout.shared.finish() } }.tint(.red)
-                    } else {
-                    if let lift { LiftDemo(id: lift.id, showLabel: false).padding(.bottom, 4) }
-                    if !exercise.cue.isEmpty { Text(exercise.cue).font(.footnote) }
-                    if lift?.profile == "manual" {
-                        Toggle("Try sensor anyway", isOn: $experiment)
-                    }
-                    if lift?.profile != "manual" || experiment {
-                    Adjustment("Peak \(threshold.formatted()) g", value: $threshold, in: 0.05...1, step: 0.05)
-                    Button("Start set") { begin() }
-                        .tint(.green)
-                    }
-                    Button("Log manually") { recorder.manualSet() }
-                    }
+                    if let rest { restView(rest) } else { readyView }
                 case .starting:
-                    ProgressView()
+                    ProgressView().padding(.top, 20)
+                    Text("Starting workout…").font(.footnote).foregroundStyle(.secondary)
                     Button("Cancel") { recorder.finish() }
                 case .recording:
-                    Text("\(recorder.reps)").font(.system(size: 56, weight: .bold)).foregroundStyle(.green)
-                    Text(recorder.startDate, style: .timer)
-                    Button("End set") { recorder.finish() }.tint(.orange)
+                    CountingRing(reps: recorder.reps)
+                    HStack {
+                        Text(recorder.startDate, style: .timer).monospacedDigit()
+                        Spacer()
+                        if let bpm = workout.bpm {
+                            Label("\(Int(bpm))", systemImage: "heart.fill").foregroundStyle(.red).monospacedDigit()
+                        }
+                    }.font(.system(.body, design: .rounded)).padding(.horizontal, 4)
+                    Button { recorder.finish() } label: { Label("End set", systemImage: "stop.fill") }
+                        .tint(.orange)
                 case .review:
-                    Adjustment("\(recorder.reps) reps", value: $recorder.reps, in: 0...999, step: 1) { autoSave = 0 }
-                    Adjustment("\(kg.formatted()) kg", value: $kg, in: 0...1000, step: 0.5) { autoSave = 0 }
-                    Adjustment("RPE \(rpe.formatted())", value: $rpe, in: 1...10, step: 0.5) { autoSave = 0 }
-                    Button(autoSave > 0 ? "Save set · \(autoSave)" : "Save set") { save(resting: true) }
-                        .disabled(recorder.reps == 0).tint(.green)
-                    Button("Discard", role: .destructive) { autoSave = 0; recorder.finish() }
+                    reviewView
                 }
             }
-        }.navigationTitle(exercise.name)
+        }
+        .navigationTitle(exercise.name)
+        .navigationBarTitleDisplayMode(.inline)
          .navigationBarBackButtonHidden(recorder.phase != .ready)
          .task(id: recorder.phase) { await review() }
          .task(id: rest == nil) { await resting() }
@@ -165,12 +158,73 @@ struct SetScreen: View {
          .onAppear {
              switch preview {
              case "recording": recorder.phase = .recording; recorder.reps = 7
-             case "review": recorder.phase = .review; recorder.reps = 10; kg = 12.5; rpe = 8
+             case "review": recorder.message = "Set done"; recorder.phase = .review; recorder.reps = 10; kg = 12.5; rpe = 8
              case "rest": rest = 47
              default: break
              }
          }
          #endif
+    }
+
+    // MARK: Screens
+
+    private var readyView: some View {
+        VStack(spacing: 10) {
+            if !exercise.cue.isEmpty {
+                Text(exercise.cue).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(3)
+            }
+            if lift?.profile == "manual" && !experiment {
+                Text("Wrist motion can't count this one reliably.").font(.footnote).multilineTextAlignment(.center)
+                Button("Log manually") { recorder.manualSet() }.buttonStyle(.borderedProminent).tint(.green)
+                Toggle("Try sensor anyway", isOn: $experiment)
+            } else {
+                Button { begin() } label: { Label("Start set", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).tint(.green).controlSize(.large)
+                Button("Log manually") { recorder.manualSet() }
+                Adjustment("Sensitivity \(threshold.formatted()) g", value: $threshold, in: 0.05...1, step: 0.05)
+                    .font(.footnote)
+            }
+        }
+    }
+
+    private var reviewView: some View {
+        VStack(spacing: 8) {
+            VStack(spacing: -2) {
+                Text("\(recorder.reps)").font(.system(size: 50, weight: .bold, design: .rounded)).monospacedDigit()
+                    .contentTransition(.numericText()).foregroundStyle(.green)
+                Text("reps · turn the Crown").font(.caption2).foregroundStyle(.secondary)
+            }
+            .focusable()
+            .digitalCrownRotation($crown, from: 0, through: 999, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+            .onAppear { crown = Double(recorder.reps) }
+            .onChange(of: crown) { _, v in
+                let n = Int(v.rounded())
+                if n != recorder.reps { autoSave = 0; withAnimation(.snappy) { recorder.reps = n } }
+            }
+            Adjustment("\(kg.formatted()) kg", value: $kg, in: 0...1000, step: 0.5) { autoSave = 0 }
+            Adjustment("RPE \(rpe.formatted())", value: $rpe, in: 1...10, step: 0.5) { autoSave = 0 }
+            Button { save(resting: true) } label: {
+                Label(autoSave > 0 ? "Save · \(autoSave)" : "Save set", systemImage: "checkmark").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).tint(.green).disabled(recorder.reps == 0)
+            Button("Discard", role: .destructive) { autoSave = 0; WKInterfaceDevice.current().play(.retry); recorder.finish() }
+        }
+    }
+
+    private func restView(_ left: Int) -> some View {
+        VStack(spacing: 10) {
+            Gauge(value: Double(left), in: 0...Double(max(restSeconds, left))) {
+                Text("Rest")
+            } currentValueLabel: {
+                Text(String(format: "%d:%02d", left / 60, left % 60)).monospacedDigit()
+            }
+            .gaugeStyle(.accessoryCircularCapacity).tint(.green).scaleEffect(1.5).frame(height: 84)
+            Text("Next set starts by itself").font(.caption2).foregroundStyle(.secondary)
+            Button { self.rest = nil; begin() } label: { Label("Start now", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent).tint(.green)
+            Button("Stop resting") { self.rest = nil }
+            Button("Finish workout") { self.rest = nil; Task { await Workout.shared.finish() } }.tint(.red)
+        }
     }
 
     private func shareLive() {
@@ -184,19 +238,22 @@ struct SetScreen: View {
 
     private func save(resting: Bool) {
         autoSave = 0
-        let sensed = recorder.message.hasPrefix("Set ended") || recorder.message.isEmpty
+        let sensed = recorder.message.hasPrefix("Set done") || recorder.message.isEmpty
         recorder.save(to: library, exercise: exercise.name, kg: kg, effort: rpe)
+        if recorder.phase == .ready { WKInterfaceDevice.current().play(.success) }
         if resting && sensed && recorder.phase == .ready { rest = restSeconds }
     }
 
-    /// Carries kg and RPE over from the last set of this exercise, then saves after 5 s unless the
-    /// wearer adjusts something. The first set of an exercise waits for a tap, so a guessed RPE is never saved.
+    /// Done screen: carries kg and RPE over from the last set of this exercise (or the weight the phone
+    /// sent), then saves by itself after 5 s. Touching anything stops the countdown.
     private func review() async {
         guard recorder.phase == .review else { autoSave = 0; return }
-        guard let last = library.entries.first(where: { $0.exercise == exercise.name }) else { return }
-        kg = last.weight_kg
-        rpe = last.rpe
-        guard recorder.reps > 0 else { return }
+        if let last = library.entries.first(where: { $0.exercise == exercise.name }) {
+            if start?.kg ?? 0 == 0 { kg = last.weight_kg }
+            rpe = last.rpe
+        }
+        crown = Double(recorder.reps)
+        guard recorder.reps > 0, recorder.message.hasPrefix("Set done") || recorder.message.isEmpty, preview == nil else { return }
         autoSave = 5
         while autoSave > 0 {
             try? await Task.sleep(for: .seconds(1))
@@ -220,6 +277,38 @@ struct SetScreen: View {
             rest = left - 1
             if left - 1 == 3 { WKInterfaceDevice.current().play(.notification) }
         }
+    }
+}
+
+/// The live rep count inside softly pulsing rings, with an animated "Counting" label, so it's clear
+/// at a glance that the watch is listening. Each new rep bumps the number. Respects Reduce Motion.
+struct CountingRing: View {
+    let reps: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                if !reduceMotion {
+                    ForEach(0..<3, id: \.self) { i in
+                        Circle().stroke(Color.green.opacity(0.55), lineWidth: 2)
+                            .scaleEffect(pulse ? 1.18 : 0.78).opacity(pulse ? 0 : 0.9)
+                            .animation(.easeOut(duration: 1.8).repeatForever(autoreverses: false).delay(Double(i) * 0.6), value: pulse)
+                    }
+                }
+                Circle().fill(Color.green.opacity(0.16))
+                Circle().stroke(Color.green, lineWidth: 3)
+                Text("\(reps)").font(.system(size: 50, weight: .bold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(.green).contentTransition(.numericText()).animation(.snappy, value: reps)
+            }
+            .frame(width: 104, height: 104)
+            Label("Counting", systemImage: "waveform")
+                .font(.caption.weight(.semibold)).foregroundStyle(.green)
+                .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
+        }
+        .onAppear { pulse = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Counting reps: \(reps)")
     }
 }
 

@@ -178,7 +178,15 @@ struct Creator: View {
             }
             Section("Watch library") {
                 Text(library.status)
-                Button("Retry sync") { library.sync() }
+                if library.watchAppMissing {
+                    // Opens the Watch app, where RepWave is listed under Available apps with an Install button.
+                    Button { if let url = URL(string: "itms-watchs://") { UIApplication.shared.open(url) } } label: {
+                        Label("Install on Apple Watch", systemImage: "applewatch")
+                    }
+                    Text("Opens the Watch app. Under My Watch › Available apps, tap Install next to RepWave.").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Button("Retry sync") { library.sync() }
+                }
                 ForEach(library.exercises) { exercise in
                     HStack {
                         VStack(alignment: .leading) {

@@ -54,6 +54,8 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
     @Published private(set) var exercises = Exercise.defaults
     @Published private(set) var entries: [Entry] = []
     @Published var status = "Connecting…"
+    /// iPhone: a watch is paired but RepWave isn't on it yet (shows "Install on Apple Watch").
+    @Published var watchAppMissing = false
     private let folder = URL.documentsDirectory
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -103,8 +105,9 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
     func sync() {
         do {
             let session = WCSession.default
+            watchAppMissing = session.activationState == .activated && session.isPaired && !session.isWatchAppInstalled
             guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else {
-                status = "Stored on phone. Install the watch app and retry sync."
+                status = session.isPaired ? "RepWave isn't on your Apple Watch yet." : "No Apple Watch paired."
                 return
             }
             try session.updateApplicationContext(["library": encoder.encode(exercises)])
@@ -209,6 +212,10 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
     func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
         if let error { DispatchQueue.main.async { self.status = error.localizedDescription } }
     }
+    #endif
+
+    #if os(iOS)
+    func sessionWatchStateDidChange(_ session: WCSession) { DispatchQueue.main.async { self.sync() } }
     #endif
 
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

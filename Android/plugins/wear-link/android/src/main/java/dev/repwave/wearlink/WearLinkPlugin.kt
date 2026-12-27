@@ -34,15 +34,36 @@ class WearLinkPlugin : Plugin(), MessageClient.OnMessageReceivedListener {
         runCatching { notifyListeners("live", JSObject(String(e.data))) }
     }
 
-    /** {watches: [{id, name}]}: watches connected right now. */
+    /** {watches: [{id, name, installed}]}: watches connected right now, and whether RepWave is on them. */
     @PluginMethod
     fun status(call: PluginCall) {
         scope.launch {
             try {
                 val list = JSArray()
-                for (n in Wearable.getNodeClient(context).connectedNodes.await()) list.put(JSObject().put("id", n.id).put("name", n.displayName))
+                val withApp = runCatching {
+                    Wearable.getCapabilityClient(context).getCapability("repwave_watch", com.google.android.gms.wearable.CapabilityClient.FILTER_ALL).await().nodes.map { it.id }.toSet()
+                }.getOrDefault(emptySet())
+                for (n in Wearable.getNodeClient(context).connectedNodes.await())
+                    list.put(JSObject().put("id", n.id).put("name", n.displayName).put("installed", n.id in withApp))
                 call.resolve(JSObject().put("watches", list))
             } catch (e: Exception) { call.resolve(JSObject().put("watches", JSArray()).put("error", e.message)) }
+        }
+    }
+
+    /** Opens RepWave's Play Store page on the watch, where it installs with one tap. */
+    @PluginMethod
+    fun installOnWatch(call: PluginCall) {
+        scope.launch {
+            try {
+                val nodes = Wearable.getNodeClient(context).connectedNodes.await()
+                if (nodes.isEmpty()) { call.reject("No watch connected."); return@launch }
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                    .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+                    .setData(android.net.Uri.parse("market://details?id=" + context.packageName))
+                val helper = androidx.wear.remote.interactions.RemoteActivityHelper(context)
+                for (n in nodes) helper.startRemoteActivity(intent, n.id).await()
+                call.resolve(JSObject().put("opened", nodes.size))
+            } catch (e: Exception) { call.reject(e.message ?: "Couldn't open the Play Store on the watch") }
         }
     }
 

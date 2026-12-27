@@ -1,12 +1,24 @@
 import * as ui from '@zos/ui'
+import * as zsensor from '@zos/sensor'
 import { Accelerometer, FREQ_MODE_HIGH } from '@zos/sensor'
 import { localStorage } from '@zos/storage'
 import rows from './catalog'
-import { Counter } from './counter'
+import { Counter, SetEnd } from './counter'
 
-// A set ends by itself 8 s after the last rep and the review saves itself after 5 s unless a button is pressed.
-const IDLE_END=8000, AUTOSAVE=5
-let elements=[], index=Number(localStorage.getItem('selected','0')), sensor, counter, started, count, lastRep, timer
+// A set ends by itself when the reps stop or the motion changes (SetEnd), and the done screen saves itself
+// after 5 s unless a button is pressed. No taps needed.
+const AUTOSAVE=5
+let elements=[], index=Number(localStorage.getItem('selected','0')), sensor, counter, setEnd, started, count, timer, spin, spinner, label
+// Haptics: a short tap per rep, a strong one to start, a double buzz when the set ends and when it saves.
+let vibrator
+function buzz(kind){
+  try {
+    if(!vibrator)vibrator=new zsensor.Vibrator()
+    const mode={rep:zsensor.VIBRATOR_SCENE_SHORT_LIGHT,start:zsensor.VIBRATOR_SCENE_SHORT_STRONG,end:zsensor.VIBRATOR_SCENE_STRONG_REMINDER,saved:zsensor.VIBRATOR_SCENE_SHORT_MIDDLE}[kind]
+    if(mode!==undefined&&vibrator.setMode)vibrator.setMode(mode)
+    vibrator.start()
+  } catch(e){}
+}
 if (!rows[index]) index=0
 function clear(){
   elements.forEach(w=>ui.deleteWidget(w))
@@ -51,18 +63,21 @@ function home(){
 }
 function sample(){
   if(!sensor)return
-  const a=sensor.getCurrent()
-  counter.push(Date.now()/1000,a.x/980.665,a.y/980.665,a.z/980.665)
-  if(count!==counter.reps){
-    count=counter.reps
-    lastRep=Date.now()
+  const a=sensor.getCurrent(), t=Date.now()/1000
+  counter.push(t,a.x/980.665,a.y/980.665,a.z/980.665)
+  const why=setEnd.check(t,counter)
+  if(count!==setEnd.kept){
+    if(setEnd.kept>count)buzz('rep')
+    count=setEnd.kept
     elements[1].setProperty(ui.prop.TEXT,''+count)
   }
-  if(count>0 && Date.now()-lastRep>IDLE_END)review(true)
+  if(why){buzz('end');review(true)}
 }
 function cancel(){ if(timer){clearTimeout(timer); timer=null} }
+function stopSpin(){ if(spin){clearInterval(spin); spin=null} }
 function stop(){
   cancel()
+  stopSpin()
   if(sensor){sensor.offChange(sample); sensor.stop(); sensor=null}
 }
 function start(){
@@ -81,11 +96,23 @@ function start(){
 }
 function record(){
   clear()
-  text(rows[index][0],65,98,22)
-  text('0',162,110,70)
-  button('End set',120,290,226,()=>review(true))
+  text(rows[index][0],40,80,22)
+  text('0',150,110,70)
+  // Counting animation: a green arc sweeping round the count, and "Counting…" dots.
+  spinner=ui.createWidget(ui.widget.ARC,{x:143,y:115,w:180,h:180,start_angle:0,end_angle:90,color:0x30d158,line_width:8})
+  elements.push(spinner)
+  label=text('Counting',270,40,22)
+  let step=0
+  spin=setInterval(()=>{
+    step++
+    const a=(step*12)%360
+    spinner.setProperty(ui.prop.MORE,{start_angle:a,end_angle:a+90})
+    if(step%8===0)label.setProperty(ui.prop.TEXT,'Counting'+'.'.repeat((step/8)%4))
+  },60)
+  button('End set',120,330,226,()=>review(true))
   counter=new Counter(rows[index][1],rows[index][2])
-  lastRep=Date.now()
+  setEnd=new SetEnd()
+  buzz('start')
   counter.raw=true
   try {
     sensor=new Accelerometer()
@@ -106,6 +133,7 @@ function review(sensed){
     const list=history()
     list.unshift({timestamp:started,exercise:rows[index][0],reps:count,weight_kg:null,rpe:null})
     localStorage.setItem('sets',JSON.stringify(list.slice(0,30)))
+    buzz('saved')
     home()
   }
   button('−1',77,190,146,()=>change(-1))

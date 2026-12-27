@@ -10,9 +10,8 @@ final class Recorder: NSObject, ObservableObject {
     @Published var reps = 0
     @Published var message = ""
     var startDate = Date()
-    /// A set ends by itself this long after the last counted rep, so nobody has to tap End set.
-    static let idleEnd: TimeInterval = 8
-    private var lastRep = Date()
+    /// Decides when the set is over, so nobody has to tap End set.
+    private var setEnd = SetEnd()
     private let motion = CMMotionManager()
     private var detector = Detector()
     private var samples = ""
@@ -34,6 +33,7 @@ final class Recorder: NSObject, ObservableObject {
             try await Workout.shared.ensureRunning()
             guard token == attempt else { return }
             detector = Detector(threshold: threshold, cooldown: cooldown)
+            setEnd = SetEnd()
             reps = 0
             samples = ""
             setID = UUID()
@@ -45,9 +45,9 @@ final class Recorder: NSObject, ObservableObject {
 
     private func capture() {
         phase = .recording
+        WKInterfaceDevice.current().play(.start)
         Task { @MainActor in Workout.shared.recording = true; Workout.shared.touch() }
         startDate = Date()
-        lastRep = startDate
         motion.deviceMotionUpdateInterval = 0.02
         let token = attempt
         motion.startDeviceMotionUpdates(to: .main) { [weak self] data, error in
@@ -59,14 +59,14 @@ final class Recorder: NSObject, ObservableObject {
             let a = data.userAcceleration
             let g = data.rotationRate
             self.detector.push(data.timestamp, a.x, a.y, a.z)
-            if self.reps != self.detector.reps {
-                self.reps = self.detector.reps
-                self.lastRep = Date()
-                WKInterfaceDevice.current().play(.click)
+            let ending = self.setEnd.check(data.timestamp, self.detector)
+            if self.reps != self.setEnd.kept {
+                if self.setEnd.kept > self.reps { WKInterfaceDevice.current().play(.click) }
+                self.reps = self.setEnd.kept
             }
-            if self.reps > 0 && Date().timeIntervalSince(self.lastRep) >= Recorder.idleEnd {
+            if let ending {
                 WKInterfaceDevice.current().play(.stop)
-                self.finish("Set ended after \(Int(Recorder.idleEnd)) s without a rep")
+                self.finish(ending == .different ? "Set done · movement changed" : "Set done")
                 return
             }
             self.samples += "\(data.timestamp),\(a.x),\(a.y),\(a.z),\(g.x),\(g.y),\(g.z)\n"

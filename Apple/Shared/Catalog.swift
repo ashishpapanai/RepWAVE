@@ -53,18 +53,14 @@ struct CatalogScreen: View {
 }
 
 /// Start and end photos (Free Exercise DB, public domain) cross-fading like a GIF. Tap to pause.
-/// Bundled for offline use: img/<id>/0.webp on iPhone, small Demos/<id>-0.jpg on the watch.
+/// Bundled for offline use as img/<id>/0.webp on iPhone. The watch shows no demos.
 struct LiftDemo: View {
     let id: String
     var showLabel = true
     @State private var end = false
     @State private var paused = false
     private func image(_ n: Int) -> UIImage? {
-        #if os(watchOS)
-        let url = Bundle.main.url(forResource: "\(id)-\(n)", withExtension: "jpg", subdirectory: "Demos")
-        #else
         let url = Bundle.main.url(forResource: "\(n)", withExtension: "webp", subdirectory: "img/\(id)")
-        #endif
         return url.flatMap { UIImage(contentsOfFile: $0.path) }
     }
     var body: some View {
@@ -96,7 +92,9 @@ struct LiftDetail: View {
     @State private var error = ""
     var body: some View {
         List {
+            #if os(iOS)
             LiftDemo(id: lift.id).listRowInsets(EdgeInsets())
+            #endif
             Text(lift.name).bold()
             Text(lift.equipment + " · " + lift.level)
             Text(lift.primaryMuscles.joined(separator: ", "))
@@ -112,6 +110,7 @@ struct LiftDetail: View {
             Button("Start on Apple Watch") { library.startOnWatch(Exercise(name: lift.name, cue: lift.cue)) }
             Text(error)
             #endif
+            #if os(iOS)
             Section("Instructions") {
                 ForEach(lift.instructions.indices, id: \.self) { i in Text(lift.instructions[i]) }
                 Text("Avoid " + lift.mistake.lowercased())
@@ -120,6 +119,7 @@ struct LiftDetail: View {
                 ForEach(lift.alternatives, id: \.self) { name in Text(name) }
                 if !lift.progression.isEmpty { Text("Higher difficulty · " + lift.progression) }
             }
+            #endif
             #if os(iOS)
             if let url = URL(string: lift.source), url.scheme == "https" { Link("Free Exercise DB", destination: url) }
             #endif

@@ -44,11 +44,7 @@ targets:
     platform: watchOS
     sources:
       - Shared
-      - path: Watch
-        excludes: ["Demos/**"]
-      - path: Watch/Demos
-        type: folder
-        buildPhase: resources
+      - Watch
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_PREFIX).watchkitapp

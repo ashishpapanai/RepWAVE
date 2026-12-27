@@ -13,7 +13,10 @@ import android.os.Vibrator
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -46,6 +49,9 @@ enum class Phase { Ready, Countdown, Recording, Review, Rest }
 class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var sensors: SensorManager
     private var counter: Counter? = null
+    private var setEnd = SetEnd()
+    /** Set by the sensor when the set is over (no more reps, or a different movement). */
+    private val ended = mutableStateOf<SetEnd.Reason?>(null)
     private var t0 = 0L
     private val reps = mutableIntStateOf(0)
     private val bpm = mutableStateOf<Int?>(null)
@@ -66,7 +72,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onPause() { super.onPause(); sensors.unregisterListener(this) }
 
     private fun startCounting(threshold: Double, cooldown: Double) {
-        counter = Counter(threshold, cooldown); reps.intValue = 0; beats.clear(); t0 = 0L
+        counter = Counter(threshold, cooldown); setEnd = SetEnd(); ended.value = null; reps.intValue = 0; beats.clear(); t0 = 0L
         sensors.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -82,15 +88,29 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             Sensor.TYPE_LINEAR_ACCELERATION -> counter?.let { c ->
                 if (t0 == 0L) t0 = e.timestamp
                 val g = 9.80665
-                val before = c.reps
-                c.push((e.timestamp - t0) / 1e9, e.values[0] / g, e.values[1] / g, e.values[2] / g)
-                if (c.reps != before) { reps.intValue = c.reps; buzz(30) }
+                val t = (e.timestamp - t0) / 1e9
+                c.push(t, e.values[0] / g, e.values[1] / g, e.values[2] / g)
+                val why = setEnd.check(t, c)
+                if (setEnd.kept != reps.intValue) { if (setEnd.kept > reps.intValue) haptic(Haptic.Rep); reps.intValue = setEnd.kept }
+                if (why != null && ended.value == null) { haptic(Haptic.End); ended.value = why }
             }
         }
     }
     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
 
-    private fun buzz(ms: Long) = (getSystemService(VIBRATOR_SERVICE) as? Vibrator)?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+    /** One feel per moment, like the Apple Watch app: tick per rep, firm click to start, double click when saved. */
+    enum class Haptic { Countdown, Start, Rep, End, Saved, RestOver }
+    private fun haptic(h: Haptic) {
+        val v = getSystemService(VIBRATOR_SERVICE) as? Vibrator ?: return
+        val effect = when (h) {
+            Haptic.Countdown, Haptic.Rep -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+            Haptic.Start -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+            Haptic.End -> VibrationEffect.createWaveform(longArrayOf(0, 60, 80, 60), -1)
+            Haptic.Saved -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
+            Haptic.RestOver -> VibrationEffect.createWaveform(longArrayOf(0, 120, 100, 120, 100, 200), -1)
+        }
+        v.vibrate(effect)
+    }
 
     private fun saveSet(exercise: String, reps: Int, kg: Double, rpe: Double, started: Instant) {
         val set = JSONObject().put("id", UUID.randomUUID().toString()).put("timestamp", started.toString())
@@ -100,6 +120,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         val all = JSONArray(prefs.getString("sets", "[]")).put(set)
         prefs.edit().putString("sets", all.toString()).apply()
         Link.sendSet(this, set)
+        haptic(Haptic.Saved)
     }
     private fun lastWeight(exercise: String): Pair<Double, Double>? {
         val all = JSONArray(getSharedPreferences("repwave", Context.MODE_PRIVATE).getString("sets", "[]"))
@@ -141,17 +162,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         var auto by remember { mutableIntStateOf(0) }
         var rest by remember { mutableIntStateOf(0) }
         var started by remember { mutableStateOf(Instant.now()) }
-        val r by reps; val hr by bpm
+        val r by reps; val hr by bpm; val done by ended
+        // The sensor decided the set is over: go to the done screen, which saves itself.
+        LaunchedEffect(done) { if (done != null && phase == Phase.Recording) { stopCounting(); phase = Phase.Review } }
 
         fun begin() { phase = Phase.Countdown; count = 3 }
         LaunchedEffect(Unit) { if (autoStart) begin() }
         LaunchedEffect(phase, r) { Link.sendLive(this@MainActivity, name, r, phase.name.lowercase(), hr) }
         LaunchedEffect(phase) {
             when (phase) {
-                Phase.Countdown -> { while (count > 0) { buzz(15); delay(1000); count-- }; started = Instant.now(); startCounting(threshold, 0.8); buzz(80); phase = Phase.Recording }
+                Phase.Countdown -> { while (count > 0) { haptic(Haptic.Countdown); delay(1000); count-- }; started = Instant.now(); startCounting(threshold, 0.8); haptic(Haptic.Start); phase = Phase.Recording }
                 Phase.Review -> { auto = 5; while (auto > 0) { delay(1000); if (phase != Phase.Review || auto == 0) return@LaunchedEffect; auto-- }
                     if (r > 0) { saveSet(name, r, kg, rpe, started); rest = 60; phase = Phase.Rest } }
-                Phase.Rest -> { while (rest > 0) { delay(1000); if (phase != Phase.Rest) return@LaunchedEffect; rest-- }; buzz(200); begin() }
+                Phase.Rest -> { while (rest > 0) { delay(1000); if (phase != Phase.Rest) return@LaunchedEffect; rest-- }; haptic(Haptic.RestOver); begin() }
                 else -> {}
             }
         }
@@ -171,7 +194,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 }
                 Phase.Countdown -> item { Text("$count", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Pink) }
                 Phase.Recording -> {
-                    item { Text("$r", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Green) }
+                    item { CountingRing(r) }
                     hr?.let { item { Text("♥ $it bpm", color = Pink, fontSize = 14.sp) } }
                     item { Chip(onClick = { stopCounting(); phase = Phase.Review }, label = { Text("End set", fontWeight = FontWeight.Bold) },
                         colors = ChipDefaults.primaryChipColors(backgroundColor = Orange.copy(alpha = .25f), contentColor = Orange), modifier = Modifier.fillMaxWidth()) }
@@ -195,6 +218,29 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     item { CompactChip(onClick = back, label = { Text("Finish workout") }) }
                 }
             }
+        }
+    }
+
+    /** Rep count inside softly pulsing rings with an animated "Counting" label (as on Apple Watch). */
+    @Composable
+    private fun CountingRing(reps: Int) {
+        val t = rememberInfiniteTransition(label = "counting")
+        val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "pulse")
+        val dots by t.animateFloat(0f, 3.99f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "dots")
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val r = size.minDimension / 2
+                    for (i in 0..2) {
+                        val p = (phase + i / 3f) % 1f
+                        drawCircle(Green.copy(alpha = 0.9f * (1 - p)), radius = r * (0.78f + 0.22f * p), style = Stroke(2.dp.toPx()))
+                    }
+                    drawCircle(Green.copy(alpha = 0.16f), radius = r * 0.78f)
+                    drawCircle(Green, radius = r * 0.78f, style = Stroke(3.dp.toPx()))
+                }
+                Text("$reps", fontSize = 46.sp, fontWeight = FontWeight.Bold, color = Green)
+            }
+            Text("Counting" + ".".repeat(dots.toInt()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Green)
         }
     }
 

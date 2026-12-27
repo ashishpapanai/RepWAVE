@@ -1184,11 +1184,17 @@ if (HC) {
 // ---------- Wear OS watch (Android app) ----------
 // Same flow as the Apple Watch: start a set from the phone, follow it live, and the watch's saved
 // sets land in this log. Only shown when a RepWave watch is connected.
+let wearMissing = false
 const WEAR = native ? (window.Capacitor.Plugins?.WearLink || window.Capacitor.registerPlugin?.('WearLink')) : null
 prefs.wearSeen ||= []
 async function wearCheck() {
   if (!WEAR) return
-  try { const st = await WEAR.status(); $('tWatch').hidden = !st.watches?.length; if (st.watches?.length) $('tWatch').textContent = `⌚ Start on ${st.watches[0].name || 'watch'}` } catch { $('tWatch').hidden = true }
+  try {
+    const st = await WEAR.status(), w = st.watches?.[0]
+    $('tWatch').hidden = !w
+    wearMissing = !!w && w.installed === false
+    if (w) $('tWatch').textContent = wearMissing ? `⌚ Install RepWave on ${w.name || 'your watch'}` : `⌚ Start on ${w.name || 'watch'}`
+  } catch { $('tWatch').hidden = true }
   try {
     const {sets: got = []} = await WEAR.takeSets()
     let added = 0
@@ -1203,6 +1209,11 @@ async function wearCheck() {
 }
 if (WEAR) {
   $('tWatch').onclick = async () => {
+    if (wearMissing) {
+      try { await WEAR.installOnWatch(); toast('Check your watch: tap Install') }
+      catch { toast('Couldn’t open the store on your watch. See the install steps on the RepWave website.') }
+      return
+    }
     if (!current) return toast('Pick an exercise first')
     try { await WEAR.start({exercise: current.name, cue: current.cue || '', kg: weightFor(current)?.kg || 0}); toast('Starting on your watch…') }
     catch (e) { toast(e.message || 'Couldn’t reach the watch') }
