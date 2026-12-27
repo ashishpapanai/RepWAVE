@@ -28,13 +28,22 @@ struct Entry: Codable, Identifiable {
     }
 }
 
-/// Phone → watch: "start this exercise now".
+/// One exercise of a session started from the phone.
+struct PlanStep: Codable, Hashable {
+    let exercise: String
+    let cue: String
+    let kg: Double
+    let sets: Int
+}
+
+/// Phone → watch: "start this exercise now", or a whole session (`plan`) to run through.
 struct StartRequest: Codable, Hashable, Identifiable {
     var id = UUID()
     let exercise: String
     let cue: String
     let kg: Double
     var sent = Date()
+    var plan: [PlanStep]? = nil
 }
 
 /// Watch → phone: the set in progress, so the phone can follow along.
@@ -85,6 +94,11 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
         exercises = list
     }
 
+    func delete(_ entry: Entry) {
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("set-\(entry.id).json"))
+        entries.removeAll { $0.id == entry.id }
+    }
+
     func store(_ entry: Entry) throws {
         guard !entries.contains(where: { $0.id == entry.id }) else { return }
         let url = folder.appendingPathComponent("set-\(entry.id).json")
@@ -117,14 +131,23 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
 
     /// Wakes the watch app (through a HealthKit workout, the only way iOS can open it) and asks it
     /// to start this exercise. Delivered right away if the watch app is reachable, else queued.
+    /// The whole planned session: the watch runs every set of every exercise, with rest in between.
+    func startSessionOnWatch(_ plan: [PlanStep]) {
+        guard let first = plan.first else { return }
+        send(StartRequest(exercise: first.exercise, cue: first.cue, kg: first.kg, plan: plan), label: "your session")
+    }
+
     func startOnWatch(_ exercise: Exercise, kg: Double = 0) {
-        let req = StartRequest(exercise: exercise.name, cue: exercise.cue, kg: kg)
+        send(StartRequest(exercise: exercise.name, cue: exercise.cue, kg: kg), label: exercise.name)
+    }
+
+    private func send(_ req: StartRequest, label: String) {
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired else { status = "No Apple Watch paired"; return }
         guard session.isWatchAppInstalled else { status = "Install RepWave on your watch first"; return }
         WatchLauncher.open()
         guard let data = try? encoder.encode(req) else { return }
-        status = "Starting \(exercise.name) on your watch…"
+        status = "Starting \(label) on your watch…"
         // The watch app may take a moment to launch: try live messages for a few seconds, then queue.
         Task { @MainActor in
             for _ in 0..<8 {

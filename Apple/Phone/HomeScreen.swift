@@ -38,11 +38,10 @@ struct HomeScreen: View {
     @ObservedObject private var heart = Heart.shared
     let planToday: () -> Void
     let train: () -> Void
+    /// Plan a session for these muscles (from the Today screen).
+    var planFor: ([String]) -> Void = { _ in }
+    @State private var today = false
 
-    private var week: [Entry] {
-        let monday = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
-        return library.entries.filter { $0.timestamp >= monday }
-    }
     private var readiness: (pct: Int, ready: [String], tired: [String]) {
         let p = Recovery.percent(library.entries)
         let values = Recovery.major.map { p[$0] ?? 100 }
@@ -89,6 +88,7 @@ struct HomeScreen: View {
                         Text(heart.factor < 1 ? "Go easier today" : r.tired.isEmpty ? "Fully charged" : r.pct >= 65 ? "Ready to train" : "Take it easy").font(.headline)
                         Text(r.ready.isEmpty ? "Most muscles are still recovering" : "Ready: " + names(r.ready)).font(.subheadline)
                         if !r.tired.isEmpty { Text("Recovering: " + names(r.tired)).font(.subheadline).opacity(0.8) }
+                        Label("Today's plan", systemImage: "chevron.right").labelStyle(.titleAndIcon).font(.footnote.weight(.semibold)).opacity(0.9)
                     }
                 }
             } else {
@@ -114,6 +114,12 @@ struct HomeScreen: View {
             }
         )
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 24))
+        .onTapGesture { if has { today = true } }
+        .accessibilityAction(named: "Today's readiness") { if has { today = true } }
+        .sheet(isPresented: $today) {
+            NavigationStack { TodayScreen { muscles in today = false; planFor(muscles) } }.presentationDetents([.large])
+        }
     }
 
     private var weekCard: some View {
@@ -121,7 +127,8 @@ struct HomeScreen: View {
         let monday = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
         let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }
         let trained = Set(library.entries.map { cal.startOfDay(for: $0.timestamp) })
-        let kg = week.reduce(0) { $0 + $1.weight_kg * Double($1.reps) }
+        let wk = WorkoutSession.week(library.entries)
+        let kg = Double(wk.volume)
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("This week").font(.title3.bold())
@@ -142,8 +149,8 @@ struct HomeScreen: View {
                 }
             }
             HStack(spacing: 10) {
-                stat("\(week.count)", "sets")
-                stat("\(week.reduce(0) { $0 + $1.reps })", "reps")
+                stat("\(wk.sessions)", wk.sessions == 1 ? "session" : "sessions")
+                stat("\(wk.sets)", "sets")
                 stat(kg >= 10000 ? String(format: "%.1fk", kg / 1000) : "\(Int(kg))", "kg lifted")
             }
             if let last = library.entries.first {
@@ -176,5 +183,62 @@ struct HomeScreen: View {
             Image(systemName: icon).font(.title3).foregroundStyle(.pink).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) { Text(title).bold(); Text(text).font(.subheadline).foregroundStyle(.secondary) }
         }
+    }
+}
+
+/// Tap the readiness card: what to do today, body signals, and every muscle's readiness.
+struct TodayScreen: View {
+    @EnvironmentObject private var library: Library
+    @ObservedObject private var heart = Heart.shared
+    let plan: ([String]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    private let splits = [("Push", ["chest", "shoulders", "triceps"]), ("Pull", ["lats", "middle back", "biceps"]), ("Legs", ["quadriceps", "hamstrings", "glutes"])]
+
+    var body: some View {
+        let p = Recovery.percent(library.entries)
+        let pct = { (m: String) in p[m] ?? 100 }
+        let overall = Int((Double(Recovery.major.map(pct).reduce(0, +)) / Double(Recovery.major.count) * heart.factor).rounded())
+        let best = splits.max { a, b in a.1.map(pct).reduce(0, +) < b.1.map(pct).reduce(0, +) }!
+        let allReady = Recovery.major.allSatisfy { pct($0) >= Recovery.ready }
+        let (advice, focus): (String, [String]) = heart.factor < 0.8
+            ? ("Easy day. Your body signals are well below usual: try mobility, a walk or light technique work. If you lift, keep it to 2–3 sets per exercise at RPE 6–7.", Recovery.major.filter { pct($0) >= Recovery.ready })
+            : allReady ? ("Everything is recovered. A full-body session or your favourite split, at normal effort.", ["chest", "lats", "quadriceps", "shoulders", "hamstrings"])
+            : ("\(best.0) day: " + best.1.map { "\(BodyFigure.label($0)) \(pct($0))%" }.joined(separator: ", ") + "." + (heart.factor < 1 ? " Go a little lighter than usual." : ""), best.1)
+        List {
+            Section {
+                HStack(spacing: 16) {
+                    Text("\(overall)").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                        .frame(width: 78, height: 78)
+                        .background(LinearGradient(colors: [.orange, .pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                    Text(advice).font(.subheadline)
+                }
+                Button { plan(focus) } label: { Label("Plan this session", systemImage: "bolt.fill").frame(maxWidth: .infinity).bold() }
+                    .buttonStyle(.borderedProminent).tint(.pink).controlSize(.large)
+            }
+            Section("Body signals") { HeartCard() }
+            Section("Muscles") {
+                ForEach(Recovery.major.sorted { pct($0) < pct($1) }, id: \.self) { m in
+                    let v = pct(m), ok = v >= Recovery.ready
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(BodyFigure.label(m)).bold()
+                            Spacer()
+                            Text(ok ? "\(v)% · ready" : "\(v)% · ready in \(readyIn(m))").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Gauge(value: Double(v), in: 0...100) {}.gaugeStyle(.accessoryLinearCapacity).tint(ok ? .green : v >= 50 ? .orange : .red)
+                    }
+                }
+            }
+            Section { Text("An estimate from your logged sets, effort and body signals. Not medical advice.").font(.footnote).foregroundStyle(.secondary) }
+        }
+        .navigationTitle("Today")
+        .toolbar { Button("Done") { dismiss() } }
+    }
+
+    private func readyIn(_ m: String) -> String {
+        for h in 1...96 where (Recovery.percent(library.entries, now: .now.addingTimeInterval(Double(h) * 3600))[m] ?? 100) >= Recovery.ready {
+            return h >= 24 ? "\(Int((Double(h) / 24).rounded())) d" : "\(h) h"
+        }
+        return "4+ d"
     }
 }

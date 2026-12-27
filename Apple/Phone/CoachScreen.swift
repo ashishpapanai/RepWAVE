@@ -17,6 +17,7 @@ struct CoachScreen: View {
     @State private var key = ""
     @State private var refresh = 0
     @State private var swapping: Planner.Item?
+    @State private var adding = false
     @AppStorage("coachMode") private var mode = "smart"
     @AppStorage("coachMuscles") private var musclesRaw = "chest,shoulders,triceps"
     @AppStorage("coachSets") private var setsPer = 3
@@ -127,6 +128,12 @@ struct CoachScreen: View {
                     }
                     .onDelete { plan.remove(atOffsets: $0) }
                     .onMove { plan.move(fromOffsets: $0, toOffset: $1) }
+                    Button { adding = true } label: { Label("Add exercise", systemImage: "plus.circle.fill") }
+                    Button {
+                        library.startSessionOnWatch(plan.map { item in
+                            PlanStep(exercise: item.lift.name, cue: item.lift.cue, kg: (suggestion(item)?.kg).flatMap { $0 } ?? 0, sets: item.sets)
+                        })
+                    } label: { Label("Start session on Apple Watch", systemImage: "applewatch.radiowaves.left.and.right") }
                     Button("Add all to watch") {
                         var added = 0
                         for item in plan where !library.exercises.contains(where: { $0.name == item.lift.name }) {
@@ -135,7 +142,7 @@ struct CoachScreen: View {
                         note = added == 0 ? "Already on your watch." : "Added \(added) to your watch library."
                     }
                 } header: { Text("Your session") } footer: {
-                    Text("A general starting point: stop each set with 1–3 reps in reserve and rest 60–120 s. Swipe to remove, hold to reorder.")
+                    Text("A general starting point: stop each set with 1–3 reps in reserve and rest 60–120 s. Swipe to remove, hold to reorder. On the watch, every set and exercise runs by itself.")
                 }
             }
         }
@@ -149,6 +156,11 @@ struct CoachScreen: View {
         .onAppear(perform: consumeAutoPlan)
         .onChange(of: autoPlan) { _, _ in consumeAutoPlan() }
         .sheet(isPresented: $setupWeights) { WeightSetup { profile = $0 } }
+        .sheet(isPresented: $adding) {
+            AddExerciseSheet(have: Set(plan.map(\.lift.name)), gear: gear, entries: library.entries) { lift in
+                plan.append(Planner.Item(lift: lift, sets: plan.first?.sets ?? 3, reps: plan.first?.reps ?? 10))
+            }
+        }
         .sheet(item: $swapping) { item in
             SwapSheet(lift: item.lift, gear: gear, engine: engine, model: model) { new in
                 if let i = plan.firstIndex(where: { $0.id == item.id }) { plan[i].lift = new }
@@ -375,6 +387,39 @@ struct FlowLayout: Layout {
             if x + s.width > bounds.maxX, x > bounds.minX { x = bounds.minX; y += row + spacing; row = 0 }
             v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
             x += s.width + spacing; row = max(row, s.height)
+        }
+    }
+}
+
+/// Add an exercise to the planned session: recovered muscles and your equipment first; search everything.
+struct AddExerciseSheet: View {
+    let have: Set<String>
+    let gear: Set<String>
+    let entries: [Entry]
+    let onPick: (Lift) -> Void
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let rec = Recovery.percent(entries)
+        let score = { (l: Lift) in (rec[l.primaryMuscles.first ?? ""] ?? 100) + (gear.contains(l.equipment) ? 100 : 0) }
+        let words = query.lowercased().split(separator: " ").map(String.init)
+        let list = Lift.all.filter { l in !have.contains(l.name) && words.allSatisfy { w in (l.name + " " + l.equipment + " " + l.primaryMuscles.joined(separator: " ")).lowercased().contains(w) } }
+            .sorted { score($0) > score($1) }.prefix(60)
+        NavigationStack {
+            List(Array(list), id: \.name) { l in
+                Button { onPick(l); dismiss() } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l.name).bold().foregroundStyle(.primary)
+                        let m = l.primaryMuscles.first ?? ""
+                        Text("\(BodyFigure.label(m)) · \(l.equipment)" + ((rec[m] ?? 100) < Recovery.ready ? " · still recovering" : "") + (gear.contains(l.equipment) ? "" : " · needs other equipment"))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search, e.g. rear delt, cable, squat")
+            .navigationTitle("Add exercise").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
 }

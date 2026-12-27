@@ -9,7 +9,7 @@ struct RepwavePhone: App {
         WindowGroup {
             TabView(selection: $tab) {
                 NavigationStack {
-                    HomeScreen(planToday: { autoPlan = Recovery.recovered(library.entries); tab = "coach" }, train: { tab = "exercises" })
+                    HomeScreen(planToday: { autoPlan = Recovery.recovered(library.entries); tab = "coach" }, train: { tab = "exercises" }, planFor: { autoPlan = $0; tab = "coach" })
                 }.tabItem { Label("Home", systemImage: "house.fill") }.tag("home")
                 NavigationStack { CoachScreen(autoPlan: $autoPlan) }
                     .tabItem { Label("Coach", systemImage: "sparkles") }.tag("coach")
@@ -214,40 +214,221 @@ struct Creator: View {
 
 struct History: View {
     @EnvironmentObject private var library: Library
+    @ObservedObject private var strava = Strava.shared
     @State private var exportURL: URL?
-    @State private var error = ""
 
     var body: some View {
         List {
-            Text(library.status)
-            if let exportURL { ShareLink("Share workout CSV", item: exportURL) }
-            if !error.isEmpty { Text(error) }
-            if library.entries.isEmpty { Text("Save a set on your watch to see it here.") }
-            ForEach(library.entries) { item in
-                VStack(alignment: .leading) {
-                    Text(item.exercise).bold()
-                    Text(item.timestamp.formatted())
-                    Text("\(item.reps) reps · \(item.weight_kg.formatted()) kg · RPE \(item.rpe.formatted())")
-                    if let avg = item.hr_avg {
-                        Label("avg \(Int(avg)) · peak \(Int(item.hr_max ?? avg)) bpm", systemImage: "heart.fill")
-                            .font(.footnote).foregroundStyle(.red)
-                    }
-                    let url = URL.documentsDirectory.appendingPathComponent("motion-\(item.id).csv")
-                    if FileManager.default.fileExists(atPath: url.path) {
-                        ShareLink("Share motion CSV", item: url)
-                    }
-                }
+            if library.entries.isEmpty {
+                Text("Save a set on your watch to see it here.").foregroundStyle(.secondary)
             }
-        }.navigationTitle("Workout log")
+            ForEach(WorkoutSession.group(library.entries)) { w in
+                NavigationLink { SessionDetail(day: w.day) } label: { SessionRow(w: w) }
+            }
+            Section {
+                NavigationLink { StravaSettings() } label: {
+                    LabeledContent("Strava", value: strava.connected ? (strava.athlete ?? "Connected") : "Not connected")
+                }
+                if let exportURL { ShareLink("Export all sets (CSV)", item: exportURL) }
+            } footer: { Text(library.status) }
+        }
+        .navigationTitle("Log")
         .task(id: library.entries.count) {
             guard !library.entries.isEmpty else { return }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("workout.csv")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("repwave-sets.csv")
             let text = "timestamp,exercise,reps,weight_kg,rpe\r\n" + library.entries.map { $0.csv }.joined(separator: "\r\n")
-            do {
-                try text.write(to: url, atomically: true, encoding: .utf8)
-                exportURL = url
-            } catch { self.error = error.localizedDescription; exportURL = nil }
+            exportURL = (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil ? url : nil
         }
+    }
+}
+
+struct SessionRow: View {
+    let w: WorkoutSession
+    var body: some View {
+        HStack(spacing: 14) {
+            BodyFigure(load: w.muscleLoad).frame(width: 30, height: 64)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(w.start.formatted(.dateTime.weekday(.wide).day().month())).font(.headline)
+                Text(w.exercises.map(\.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text("\(w.minutes) min · \(w.sets.count) sets" + (w.volume > 0 ? " · \(w.volume.formatted()) kg" : ""))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 2)
+    }
+}
+
+/// One workout: muscles worked, totals, each exercise with its sets, and sharing.
+struct SessionDetail: View {
+    let day: Date
+    @EnvironmentObject private var library: Library
+    @ObservedObject private var strava = Strava.shared
+    @State private var image: Image?
+    @State private var uploading = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var w: WorkoutSession? { WorkoutSession.group(library.entries).first { $0.day == day } }
+
+    var body: some View {
+        if let w {
+            List {
+                Section {
+                    HStack(spacing: 4) {
+                        BodyFigure(load: w.muscleLoad, side: "front").frame(height: 170)
+                        BodyFigure(load: w.muscleLoad, side: "back").frame(height: 170)
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(w.muscleLoad.sorted { $0.value > $1.value }.prefix(4), id: \.key) { m, v in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(BodyFigure.label(m)).font(.subheadline.weight(.semibold))
+                                    Gauge(value: v) {}.gaugeStyle(.accessoryLinearCapacity).tint(.pink)
+                                }
+                            }
+                        }.frame(maxWidth: .infinity)
+                    }
+                    HStack {
+                        tile("\(w.minutes) min", "time"); tile("\(w.sets.count)", "sets")
+                        tile("\(w.reps)", "reps"); tile(w.volume > 0 ? "\(w.volume.formatted())" : "–", "kg")
+                    }
+                }
+                ForEach(w.exercises, id: \.name) { e in
+                    Section(e.name) {
+                        ForEach(Array(e.sets.enumerated()), id: \.element.id) { i, s in
+                            HStack {
+                                Text("\(i + 1)").font(.caption.bold()).frame(width: 22, height: 22).background(Color(.tertiarySystemFill), in: Circle())
+                                Text(s.weight_kg > 0 ? "\(s.reps) × \(s.weight_kg.formatted()) kg" : "\(s.reps) reps").monospacedDigit()
+                                Spacer()
+                                Text("RPE \(s.rpe.formatted())").font(.caption).foregroundStyle(.secondary)
+                                if let avg = s.hr_avg { Label("\(Int(avg))", systemImage: "heart.fill").font(.caption).foregroundStyle(.red) }
+                            }
+                            .swipeActions { Button("Delete", role: .destructive) { library.delete(s) } }
+                        }
+                    }
+                }
+                Section("Share") {
+                    if let image {
+                        ShareLink(item: image, preview: SharePreview("RepWave workout", image: image)) { Label("Share image", systemImage: "photo") }
+                    }
+                    ShareLink(item: w.summary) { Label("Share text", systemImage: "text.alignleft") }
+                    if strava.connected {
+                        let key = w.day.formatted(.iso8601.year().month().day())
+                        if let id = strava.uploaded[key] {
+                            Link(destination: URL(string: "https://www.strava.com/activities/\(id)")!) { Label("Open on Strava", systemImage: "checkmark.circle.fill") }
+                        } else {
+                            Button { uploading = true; Task { _ = await strava.upload(w); uploading = false } } label: {
+                                Label(uploading ? "Uploading…" : "Upload to Strava", systemImage: "arrow.up.circle")
+                            }.disabled(uploading)
+                        }
+                    } else {
+                        NavigationLink { StravaSettings() } label: { Label("Connect Strava", systemImage: "link") }
+                    }
+                    if !strava.error.isEmpty { Text(strava.error).font(.footnote).foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle(w.start.formatted(.dateTime.weekday(.abbreviated).day().month()))
+            .task(id: w.sets.count) {
+                let r = ImageRenderer(content: ShareCard(w: w).environment(\.colorScheme, .dark))
+                r.scale = 2
+                if let ui = r.uiImage { image = Image(uiImage: ui) }
+            }
+        } else {
+            Text("This workout was deleted.").onAppear { dismiss() }
+        }
+    }
+
+    private func tile(_ v: String, _ l: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(v).font(.system(.headline, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(l).font(.caption2).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The story-size picture for Instagram, X or WhatsApp: same design as the web app's share image.
+struct ShareCard: View {
+    let w: WorkoutSession
+    var body: some View {
+        let load = w.muscleLoad
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform.path.ecg").font(.title2.bold()).padding(10).background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
+                Text("RepWave").font(.title.bold())
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(w.start.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased()).font(.headline).opacity(0.85)
+                Text("Strength workout").font(.system(size: 44, weight: .heavy))
+            }
+            Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                GridRow { tile("\(w.minutes) min", "TIME"); tile("\(w.sets.count)", "SETS") }
+                GridRow { tile("\(w.reps)", "REPS"); tile(w.volume > 0 ? "\(w.volume.formatted()) kg" : "–", "VOLUME") }
+            }
+            if !load.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    BodyFigure(load: load, side: "front", lit: .yellow).frame(width: 82, height: 180)
+                    BodyFigure(load: load, side: "back", lit: .yellow).frame(width: 82, height: 180)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("MUSCLES WORKED").font(.subheadline.bold()).opacity(0.85)
+                        ForEach(load.sorted { $0.value > $1.value }.prefix(4), id: \.key) { m, v in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(BodyFigure.label(m)).font(.headline)
+                                Capsule().fill(.white.opacity(0.2)).frame(height: 6).overlay(alignment: .leading) {
+                                    GeometryReader { g in Capsule().fill(.yellow).frame(width: max(10, g.size.width * v)) }
+                                }
+                            }
+                        }
+                    }.padding(.leading, 8)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("EXERCISES").font(.subheadline.bold()).opacity(0.85)
+                ForEach(w.exercises.prefix(5), id: \.name) { e in
+                    HStack {
+                        Text(e.name).font(.headline).lineLimit(1)
+                        Spacer()
+                        Text("\(e.sets.count) set\(e.sets.count == 1 ? "" : "s")").font(.subheadline).opacity(0.85)
+                    }
+                    Divider().overlay(.white.opacity(0.3))
+                }
+                if w.exercises.count > 5 { Text("+ \(w.exercises.count - 5) more").font(.subheadline).opacity(0.8) }
+            }
+            Spacer(minLength: 0)
+            Text("Tracked with RepWave").font(.subheadline.weight(.semibold)).opacity(0.85)
+        }
+        .foregroundStyle(.white)
+        .padding(32)
+        .frame(width: 405, height: 720, alignment: .topLeading)
+        .background(LinearGradient(colors: [Color(red: 1, green: 0.48, blue: 0.09), Color(red: 1, green: 0.18, blue: 0.33), Color(red: 0.36, green: 0.13, blue: 0.9)], startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
+    private func tile(_ v: String, _ l: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(v).font(.system(size: 30, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
+            Text(l).font(.caption.bold()).opacity(0.8)
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+struct StravaSettings: View {
+    @ObservedObject private var strava = Strava.shared
+    @State private var id = ""
+    @State private var secret = ""
+    @State private var busy = false
+    var body: some View {
+        Form {
+            if strava.connected {
+                Section { LabeledContent("Connected", value: strava.athlete ?? "Strava") }
+                Section { Button("Disconnect", role: .destructive) { strava.disconnect() } }
+            } else {
+                Section {
+                    TextField("Client ID", text: $id).keyboardType(.numberPad)
+                    SecureField("Client Secret", text: $secret)
+                    Button(busy ? "Connecting…" : "Connect Strava") { busy = true; Task { await strava.connect(clientId: id, secret: secret); busy = false } }
+                        .disabled(busy || id.isEmpty || secret.isEmpty)
+                } footer: {
+                    Text("RepWave has no server, so you use your own free Strava API app: open strava.com/settings/api, create an app with Authorization Callback Domain **localhost**, and paste its Client ID and Secret here. They stay in this iPhone's Keychain.")
+                }
+            }
+            if !strava.error.isEmpty { Text(strava.error).foregroundStyle(.red) }
+        }
+        .navigationTitle("Strava")
+        .onAppear { if id.isEmpty { id = strava.clientId } }
     }
 }
 

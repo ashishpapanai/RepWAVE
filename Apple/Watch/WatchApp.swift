@@ -29,7 +29,8 @@ struct RepwaveWatch: App {
                 #endif
                 }
                 .navigationDestination(item: $started) { req in
-                    SetScreen(exercise: Exercise(name: req.exercise, cue: req.cue), start: req)
+                    if let plan = req.plan, !plan.isEmpty { SessionRunner(plan: plan) }
+                    else { SetScreen(exercise: Exercise(name: req.exercise, cue: req.cue), start: req) }
                 }
             }
             .onChange(of: library.startRequest) { _, req in if let req { started = req; library.startRequest = nil } }
@@ -103,10 +104,16 @@ struct SetScreen: View {
     private let lift: Lift?
     private let preview: String?
     private let start: StartRequest?
-    init(exercise: Exercise, preview: String? = nil, start: StartRequest? = nil) {
+    /// Part of a session from the phone: which exercise this is, how many sets, and what's next.
+    private let step: SessionStep?
+    private let onExerciseDone: (() -> Void)?
+    @State private var setsDone = 0
+    init(exercise: Exercise, preview: String? = nil, start: StartRequest? = nil, step: SessionStep? = nil, onExerciseDone: (() -> Void)? = nil) {
         self.exercise = exercise
         self.preview = preview
         self.start = start
+        self.step = step
+        self.onExerciseDone = onExerciseDone
         let match = Lift.find(exercise.name)
         lift = match
         _threshold = State(initialValue: match?.threshold ?? 0.4)
@@ -115,6 +122,10 @@ struct SetScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                if let step {
+                    Text("Exercise \(step.index + 1) of \(step.count) · set \(min(setsDone + 1, step.sets)) of \(step.sets)")
+                        .font(.caption2.weight(.semibold)).foregroundStyle(.pink)
+                }
                 if !recorder.message.isEmpty {
                     Text(recorder.message).font(.footnote).multilineTextAlignment(.center)
                         .foregroundStyle(recorder.message.hasPrefix("Saved") ? .green : recorder.message.hasPrefix("Set done") ? .secondary : .yellow)
@@ -219,8 +230,9 @@ struct SetScreen: View {
                 Text(String(format: "%d:%02d", left / 60, left % 60)).monospacedDigit()
             }
             .gaugeStyle(.accessoryCircularCapacity).tint(.green).scaleEffect(1.5).frame(height: 84)
-            Text("Next set starts by itself").font(.caption2).foregroundStyle(.secondary)
-            Button { self.rest = nil; begin() } label: { Label("Start now", systemImage: "play.fill").frame(maxWidth: .infinity) }
+            Text(exerciseFinished ? (step?.next.map { "Next: \($0)" } ?? "Last set done") : "Next set starts by itself")
+                .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button { self.rest = nil; next() } label: { Label("Start now", systemImage: "play.fill").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent).tint(.green)
             Button("Stop resting") { self.rest = nil }
             Button("Finish workout") { self.rest = nil; Task { await Workout.shared.finish() } }.tint(.red)
@@ -232,6 +244,13 @@ struct SetScreen: View {
         library.sendLive(LiveSet(exercise: exercise.name, reps: recorder.reps, phase: phase, bpm: Workout.shared.bpm))
     }
 
+    private var exerciseFinished: Bool { step.map { setsDone >= $0.sets } ?? false }
+
+    /// After rest: the next set, or (in a session) the next exercise once this one's sets are done.
+    private func next() {
+        if exerciseFinished { onExerciseDone?() } else { begin() }
+    }
+
     private func begin() {
         Task { await recorder.start(threshold: threshold, cooldown: lift?.cooldown ?? 0.8) }
     }
@@ -240,8 +259,12 @@ struct SetScreen: View {
         autoSave = 0
         let sensed = recorder.message.hasPrefix("Set done") || recorder.message.isEmpty
         recorder.save(to: library, exercise: exercise.name, kg: kg, effort: rpe)
-        if recorder.phase == .ready { WKInterfaceDevice.current().play(.success) }
-        if resting && sensed && recorder.phase == .ready { rest = restSeconds }
+        guard recorder.phase == .ready else { return }
+        WKInterfaceDevice.current().play(.success)
+        setsDone += 1
+        // Last set of the last exercise: no rest, the session is over.
+        if exerciseFinished && step?.next == nil { onExerciseDone?(); return }
+        if resting && (sensed || step != nil) { rest = exerciseFinished ? max(restSeconds, 90) : restSeconds }
     }
 
     /// Done screen: carries kg and RPE over from the last set of this exercise (or the weight the phone
@@ -271,11 +294,42 @@ struct SetScreen: View {
             if left <= 1 {
                 rest = nil
                 WKInterfaceDevice.current().play(.start)
-                begin()
+                next()
                 return
             }
             rest = left - 1
             if left - 1 == 3 { WKInterfaceDevice.current().play(.notification) }
+        }
+    }
+}
+
+struct SessionStep: Hashable { let index: Int; let count: Int; let sets: Int; let next: String? }
+
+/// A whole session started from the phone: each exercise's sets, rest, then the next exercise, with
+/// no taps. Ends the workout (saved to Apple Health) after the last set.
+struct SessionRunner: View {
+    let plan: [PlanStep]
+    @State private var index = 0
+    @State private var finished = false
+    @EnvironmentObject private var workout: Workout
+    var body: some View {
+        if finished {
+            ScrollView {
+                VStack(spacing: 10) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(.green)
+                    Text("Session complete").font(.headline)
+                    Text(workout.message.isEmpty ? "\(plan.count) exercises done" : workout.message).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }.padding(.top, 10)
+            }
+        } else {
+            let p = plan[index]
+            SetScreen(exercise: Exercise(name: p.exercise, cue: p.cue),
+                      start: StartRequest(exercise: p.exercise, cue: p.cue, kg: p.kg),
+                      step: SessionStep(index: index, count: plan.count, sets: max(1, p.sets), next: index + 1 < plan.count ? plan[index + 1].exercise : nil)) {
+                if index + 1 < plan.count { index += 1 }
+                else { finished = true; WKInterfaceDevice.current().play(.success); Task { await Workout.shared.finish() } }
+            }
+            .id(index)
         }
     }
 }
