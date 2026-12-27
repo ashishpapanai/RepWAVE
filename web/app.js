@@ -10,6 +10,7 @@ import config from './config.js'
 import {makeLicence, lemonPost} from './licence.js'
 import {suggest as suggestWeight, GOALS} from './weights.js'
 import {makeCalibration, fit as fitCounter, KEEP as CALIB_SETS} from './calibrate.js'
+import {due as dueWorkouts} from './health.js'
 import * as cloud from './cloud.js'
 import {bodyMap} from './body.js'
 
@@ -671,7 +672,7 @@ $('rSave').onclick = () => {
   const q = prefs.queue[0]
   if (q && q.name === current.name && ++q.done >= q.sets) {
     prefs.queue.shift()
-    if (prefs.queue[0]) { setCurrent(lookup(prefs.queue[0].name)); toast('Next: ' + prefs.queue[0].name) } else toast('Session complete. Nice work.')
+    if (prefs.queue[0]) { setCurrent(lookup(prefs.queue[0].name)); toast('Next: ' + prefs.queue[0].name) } else { toast('Session complete. Nice work.'); if (typeof syncHealth === 'function') syncHealth(true) }
   } else toast('Set saved')
   savePrefs(); renderQueue(); startRest(+prefs.rest || 60)
 }
@@ -1084,6 +1085,46 @@ function renderCalib() {
     }})] : []))
 }
 renderCalib()
+
+
+// ---------- Health Connect (Android app) ----------
+const HC = native ? (window.Capacitor.Plugins?.HealthConnect || window.Capacitor.registerPlugin?.('HealthConnect')) : null
+prefs.hcSaved ||= {}
+async function syncHealth(force = false) {
+  if (!HC || !prefs.hc) return
+  for (const w of dueWorkouts(sets, prefs.hcSaved, Date.now(), force)) {
+    try {
+      await HC.saveWorkout({id: w.id, start: w.start, end: w.end, version: w.version, title: w.title, notes: w.notes})
+      prefs.hcSaved[w.day] = w.version; savePrefs()
+      if (force) toast('Workout saved to Health Connect')
+    } catch (e) { $('hcNote').textContent = 'Couldn’t save: ' + (e.message || e); break }
+  }
+}
+async function renderHealth() {
+  if (!HC) return
+  $('hcBox').hidden = false
+  try {
+    const a = await HC.availability()
+    if (a.status !== 'available') { $('hcOn').checked = false; $('hcOn').disabled = a.status === 'unavailable'
+      $('hcNote').textContent = a.status === 'update' ? 'Update Health Connect from the Play Store to use this.' : 'Health Connect isn’t available on this phone.'; return }
+    if (prefs.hc && !a.granted) prefs.hc = false
+    $('hcOn').checked = !!prefs.hc
+  } catch {}
+}
+if (HC) {
+  $('hcOn').onchange = async () => {
+    if (!$('hcOn').checked) { prefs.hc = false; savePrefs(); return }
+    try {
+      const r = (await HC.availability()).granted ? {granted: true} : await HC.requestWrite()
+      prefs.hc = !!r.granted; savePrefs(); $('hcOn').checked = prefs.hc
+      if (prefs.hc) { toast('Workouts will be saved to Health Connect'); syncHealth() }
+      else toast('Health Connect access wasn’t allowed')
+    } catch (e) { $('hcOn').checked = false; toast(e.message || 'Health Connect unavailable') }
+  }
+  renderHealth(); syncHealth()
+  setInterval(syncHealth, 60e3)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncHealth() })
+}
 
 go(location.hash.slice(1))
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

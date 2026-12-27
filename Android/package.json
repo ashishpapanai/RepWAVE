@@ -5,7 +5,8 @@
   "dependencies": {
     "@capacitor/android": "^7.4.0",
     "@capacitor/cli": "^7.4.0",
-    "@capacitor/core": "^7.4.0"
+    "@capacitor/core": "^7.4.0",
+    "repwave-health-connect": "file:plugins/health-connect"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5"

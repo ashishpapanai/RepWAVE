@@ -559,6 +559,9 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
       <button id="shareStrava">Strava file (.tcx)</button>
       <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener" id="stravaUploadPage" style="font-size:15px">Upload it on Strava ↗</a>
     </div>
+    <div class="hc" id="hcBox" hidden>
+      <label class="check"><span><b>Save workouts to Health Connect</b><br><small id="hcNote">Each workout is saved automatically when you finish. Strava, Google Fit and others can import it from there.</small></span><input type="checkbox" class="switch" id="hcOn"></label>
+    </div>
     <div class="strava">
       <div class="row spread"><b>Strava</b><span class="tag" id="stravaState">Not connected</span></div>
       <p class="muted" id="stravaNote" style="font-size:13px">Connect once to upload workouts with one tap. Repwave has no server: you use your own free Strava API app, and its keys stay in this browser.</p>

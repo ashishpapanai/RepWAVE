@@ -4,7 +4,7 @@ import CoreMotion
 import HealthKit
 import WatchKit
 
-final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
+final class Recorder: NSObject, ObservableObject {
     enum Phase { case ready, starting, recording, review }
     @Published var phase = Phase.ready
     @Published var reps = 0
@@ -13,9 +13,7 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
     /// A set ends by itself this long after the last counted rep, so nobody has to tap End set.
     static let idleEnd: TimeInterval = 8
     private var lastRep = Date()
-    private let health = HKHealthStore()
     private let motion = CMMotionManager()
-    private var workout: HKWorkoutSession?
     private var detector = Detector()
     private var samples = ""
     private var attempt = UUID()
@@ -23,8 +21,8 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
 
     @MainActor func start(threshold: Double, cooldown: Double) async {
         guard phase == .ready else { return }
-        guard HKHealthStore.isHealthDataAvailable(), motion.isDeviceMotionAvailable else {
-            message = "HealthKit and device motion are required."
+        guard motion.isDeviceMotionAvailable else {
+            message = "Device motion is required."
             return
         }
         let token = UUID()
@@ -32,25 +30,14 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
         phase = .starting
         message = ""
         do {
-            let type = HKObjectType.workoutType()
-            try await health.requestAuthorization(toShare: [type], read: [])
+            // The workout keeps running between sets, so only the first set waits for it.
+            try await Workout.shared.ensureRunning()
             guard token == attempt else { return }
-            guard health.authorizationStatus(for: type) == .sharingAuthorized else {
-                message = "Allow workout access in Health."
-                phase = .ready
-                return
-            }
-            let config = HKWorkoutConfiguration()
-            config.activityType = .traditionalStrengthTraining
-            config.locationType = .indoor
-            let session = try HKWorkoutSession(healthStore: health, configuration: config)
-            workout = session
-            session.delegate = self
             detector = Detector(threshold: threshold, cooldown: cooldown)
             reps = 0
             samples = ""
             setID = UUID()
-            session.startActivity(with: Date())
+            capture()
         } catch {
             if attempt == token { message = error.localizedDescription; phase = .ready }
         }
@@ -58,6 +45,7 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
 
     private func capture() {
         phase = .recording
+        Task { @MainActor in Workout.shared.recording = true; Workout.shared.touch() }
         startDate = Date()
         lastRep = startDate
         motion.deviceMotionUpdateInterval = 0.02
@@ -93,9 +81,7 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
     func finish(_ reason: String = "") {
         attempt = UUID()
         motion.stopDeviceMotionUpdates()
-        let old = workout
-        workout = nil
-        old?.end()
+        Task { @MainActor in Workout.shared.recording = false; Workout.shared.touch() }
         message = reason
         phase = phase == .recording && !samples.isEmpty ? .review : .ready
     }
@@ -119,26 +105,11 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
                 .write(to: url, atomically: true, encoding: .utf8)
             }
             try library.store(entry)
+            Task { @MainActor in Workout.shared.savedSet() }
             samples = ""
             message = "Saved \(reps) reps"
             phase = .ready
         } catch { message = error.localizedDescription }
     }
 
-    func workoutSession(_ session: HKWorkoutSession, didChangeTo state: HKWorkoutSessionState,
-                        from old: HKWorkoutSessionState, date: Date) {
-        DispatchQueue.main.async {
-            guard self.workout === session else { return }
-            if state == .running && self.phase == .starting { self.capture() }
-            if state == .ended || state == .paused || state == .stopped {
-                self.finish("Session interrupted")
-            }
-        }
-    }
-
-    func workoutSession(_ session: HKWorkoutSession, didFailWithError error: Error) {
-        DispatchQueue.main.async {
-            if self.workout === session { self.finish(error.localizedDescription) }
-        }
-    }
 }

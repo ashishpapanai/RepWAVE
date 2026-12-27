@@ -1,0 +1,8 @@
+{
+  "name": "repwave-health-connect",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Saves Repwave workouts to Android Health Connect.",
+  "main": "index.js",
+  "capacitor": {"android": {"src": "android"}}
+}

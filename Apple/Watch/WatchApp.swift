@@ -4,10 +4,12 @@ import WatchKit
 @main
 struct RepwaveWatch: App {
     @StateObject private var library = Library()
+    @StateObject private var workout = Workout.shared
     var body: some Scene {
         WindowGroup {
             NavigationStack {
                 List {
+                    WorkoutBanner()
                     NavigationLink("All exercises") { CatalogScreen() }
                     Section("Start a set") {
                         ForEach(library.exercises) { exercise in
@@ -26,7 +28,26 @@ struct RepwaveWatch: App {
                     }
                     Text(library.status).font(.caption2)
                 }.navigationTitle("Repwave")
-            }.environmentObject(library)
+            }.environmentObject(library).environmentObject(workout)
+        }
+    }
+}
+
+/// Running workout: time, sets, and Finish. After finishing, says where it was saved.
+struct WorkoutBanner: View {
+    @EnvironmentObject private var workout: Workout
+    var body: some View {
+        if workout.active, let started = workout.started {
+            Section("Workout") {
+                HStack {
+                    Text(started, style: .timer).font(.system(.title3, design: .rounded).monospacedDigit())
+                    Spacer()
+                    Text("\(workout.sets) set\(workout.sets == 1 ? "" : "s")").foregroundStyle(.secondary)
+                }
+                Button("Finish workout") { Task { await workout.finish() } }.tint(.red)
+            }
+        } else if !workout.message.isEmpty {
+            Text(workout.message).font(.footnote).foregroundStyle(.green)
         }
     }
 }
@@ -62,7 +83,8 @@ struct SetScreen: View {
                         Text("Rest").font(.caption)
                         Text(String(format: "%d:%02d", rest / 60, rest % 60)).font(.system(size: 40, weight: .bold, design: .monospaced))
                         Button("Start now") { self.rest = nil; begin() }.tint(.green)
-                        Button("Stop session") { self.rest = nil }
+                        Button("Stop resting") { self.rest = nil }
+                        Button("Finish workout") { self.rest = nil; Task { await Workout.shared.finish() } }.tint(.red)
                     } else {
                     Text(exercise.cue)
                     if let lift { Text(lift.motion) }

@@ -64,7 +64,8 @@ export function makeLicence({store, post, config, now = () => Date.now()}) {
 // native HTTP plugin (no browser CORS rules); elsewhere through fetch.
 export async function lemonPost(url, fields) {
   const data = new URLSearchParams(fields).toString()
-  const native = globalThis.Capacitor?.Plugins?.CapacitorHttp
+  const cap = globalThis.Capacitor
+  const native = cap?.isNativePlatform?.() ? (cap.Plugins?.CapacitorHttp || cap.registerPlugin?.('CapacitorHttp')) : null
   if (native) {
     const r = await native.request({url, method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'}, data})
     return typeof r.data === 'string' ? JSON.parse(r.data) : r.data
