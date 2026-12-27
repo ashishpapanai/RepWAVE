@@ -16,6 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 [ -d llama.xcframework ] && [ -d Repwave.xcodeproj ] || bash setup.sh
+xcodegen generate --quiet   # pick up project.yml changes (name, icons, settings)
 
 team=${1:-${TEAM_ID:-}}
 if [ -z "$team" ]; then
