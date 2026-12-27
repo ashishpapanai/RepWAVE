@@ -209,6 +209,47 @@ ul.plain li:first-child{border-top:none}
 .tabs button{position:relative;flex:1;max-width:180px;border:none;border-radius:0;background:none;color:var(--label-2);font-size:10px;font-weight:500;min-height:50px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;letter-spacing:.01em}
 .tabs button svg{width:25px;height:25px}
 .tabs button[aria-selected=true]{color:var(--tint)}
+/* home */
+.hero{position:relative;overflow:hidden;border-radius:22px;padding:22px 20px 20px;color:#fff;margin:4px 0 18px;
+  background:radial-gradient(120% 90% at 15% 0%,rgba(255,255,255,.28),transparent 55%),linear-gradient(135deg,#FF7A18 0%,#FF2D55 45%,#5B21E6 100%)}
+.hero::after{content:"";position:absolute;right:-90px;top:-90px;width:300px;height:300px;border-radius:50%;
+  box-shadow:0 0 0 2px rgba(255,255,255,.12),0 0 0 50px rgba(255,255,255,.04),0 0 0 52px rgba(255,255,255,.1),0 0 0 110px rgba(255,255,255,.03),0 0 0 112px rgba(255,255,255,.08);pointer-events:none}
+.hero h1{color:#fff;margin:2px 0 6px;font-size:30px}
+.hero .date{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.85}
+.hero p{margin:0 0 16px;font-size:16px;opacity:.95;max-width:30em}
+.hero .ready{display:flex;align-items:center;gap:16px;margin:10px 0 18px}
+.hero .ring{--p:0;position:relative;width:86px;height:86px;flex:none;display:grid;place-items:center}
+.hero .ring::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.25) 0);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px))}
+.hero .ring b{font:700 26px/1 var(--rounded);text-align:center}
+.hero .ring b small{display:block;font-size:10px;font-weight:700;letter-spacing:.08em;opacity:.85;margin-top:3px}
+.hero .who{font-size:15px;line-height:1.35}
+.hero .who b{font-size:17px}
+.hero .cta{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1}
+.hero .cta button{background:#fff;color:#C2183F;font-weight:700}
+.hero .cta button.alt{background:rgba(255,255,255,.18);color:#fff}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+.week div{font-size:12px;color:var(--label-2)}
+.week i{display:block;margin:6px auto 0;width:30px;height:30px;border-radius:50%;background:var(--fill);font:600 13px/30px var(--rounded);font-style:normal;color:var(--label-2)}
+.week i.on{background:linear-gradient(135deg,#FF7A18,#FF2D55);color:#fff}
+.week i.today{box-shadow:0 0 0 2px var(--tint)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.stats div{background:var(--fill-2);border-radius:14px;padding:10px 12px}
+.stats b{display:block;font:700 22px var(--rounded)}
+.stats small{color:var(--label-2);font-size:12px}
+.feat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.feat{grid-template-columns:1fr}}
+.feat div{background:var(--fill-2);border-radius:16px;padding:14px}
+.feat b{display:block;margin:6px 0 2px}
+.feat span{font-size:22px}
+.feat p{margin:0;font-size:14px;color:var(--label-2)}
+.get{display:grid;gap:10px}
+.get a,.get div.soon{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:var(--fill-2);color:var(--label);text-decoration:none}
+.get a:hover{background:var(--fill)}
+.get svg{width:28px;height:28px;flex:none}
+.get small{display:block;color:var(--label-2);font-size:13px}
+.get .soon{opacity:.75}
+.modes{margin:0 0 14px}
 [hidden]{display:none!important}
 .toast{position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--card-2);color:var(--label);padding:12px 18px;border-radius:14px;font-size:15px;z-index:9;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.18)}
 </style>
@@ -216,7 +257,7 @@ ul.plain li:first-child{border-top:none}
 <body>
 <header class="topbar">
   <div class="row" style="gap:12px">
-    <div class="logo"><svg width="28" height="28" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="9" fill="#34C759"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Repwave</div>
+    <div class="logo"><img src="web/icon.svg" width="28" height="28" alt="" style="border-radius:7px">Repwave</div>
     <span class="status">Works offline</span>
   </div>
   <nav><a href="Directory.html">Catalog</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav>
@@ -224,19 +265,60 @@ ul.plain li:first-child{border-top:none}
 
 <main>
 <div class="card due" id="dueBanner" hidden role="alert"></div>
-<!-- COACH -->
-<section id="coach" data-tab>
-  <h1>Coach</h1>
-  <p class="lead">Find an exercise, build a session, count reps with your phone. Nothing leaves this device.</p>
+<!-- HOME -->
+<section id="home" data-tab>
+  <div class="hero">
+    <div class="date" id="hDate"></div>
+    <h1 id="hHello">Hello</h1>
+    <div class="ready" id="hReady" hidden>
+      <div class="ring" id="hRing"><b><span id="hPct">0</span><small>READY</small></b></div>
+      <div class="who" id="hWho"></div>
+    </div>
+    <p id="hLead">Your strength coach that counts reps with your phone, plans sessions from 585 exercises and keeps everything on your device.</p>
+    <div class="cta"><button id="hStart">Plan today's session</button><button class="alt" id="hTrain">Start a set</button></div>
+  </div>
 
-  <div class="card">
-    <h2>Find an exercise</h2>
-    <form class="ask" id="askForm"><input id="ask" placeholder="e.g. dumbbell chest press without a bench" aria-label="Describe an exercise" autocomplete="off"><button class="primary">Find</button></form>
-    <div class="row" style="margin-top:10px;gap:6px" id="examples"></div>
-    <div id="answer"></div>
+  <div class="card" id="hWeekCard">
+    <div class="row spread"><h2 style="margin:0">This week</h2><span class="tag" id="hStreak"></span></div>
+    <div class="week" id="hWeek" style="margin-top:12px"></div>
+    <div class="stats"><div><b id="hSets">0</b><small>sets</small></div><div><b id="hReps">0</b><small>reps</small></div><div><b id="hVol">0</b><small>kg lifted</small></div></div>
+    <p class="muted" id="hLast" style="margin:14px 0 0;font-size:14px"></p>
+  </div>
+
+  <div class="card" id="hIntro">
+    <h2>How it works</h2>
+    <div class="feat">
+      <div><span aria-hidden="true">📈</span><b>Counts your reps</b><p>Hold your phone or strap it on. The motion sensors count each rep and tell you when to stop.</p></div>
+      <div><span aria-hidden="true">🧠</span><b>Plans for you</b><p>Pick muscles for a smart plan from the catalog, or describe your session and let AI build it.</p></div>
+      <div><span aria-hidden="true">🔄</span><b>Knows your recovery</b><p>Tracks which muscles are still recovering, so you train what's ready.</p></div>
+      <div><span aria-hidden="true">🔒</span><b>Private by design</b><p>No account. Your workouts stay on this device. Share to Strava only when you choose.</p></div>
+    </div>
   </div>
 
   <div class="card">
+    <h2>Get the app</h2>
+    <div class="get">
+      <a id="hApk" href="https://github.com/ashishpapanai/RepWAVE/releases/download/android/repwave.apk" download>
+        <svg viewBox="0 0 24 24" fill="#34A853" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.1c-1.77 0-3.43.39-4.92 1.04L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
+        <span><b>Android</b><small>Download the APK · allow "install unknown apps" when asked</small></span></a>
+      <div class="soon">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 1.43c0 1.14-.42 2.2-1.25 3.06-.9.93-1.98 1.47-3.15 1.38a3.2 3.2 0 0 1-.02-.4c0-1.1.48-2.27 1.33-3.12.42-.43.96-.79 1.6-1.07.65-.28 1.26-.43 1.84-.46.02.2.03.4.03.6zM20.6 17.3c-.33.77-.72 1.48-1.17 2.13-.62.88-1.12 1.5-1.51 1.84-.6.55-1.25.84-1.94.85-.5 0-1.1-.14-1.8-.43-.7-.29-1.35-.43-1.94-.43-.62 0-1.28.14-1.99.43-.71.29-1.28.44-1.72.46-.66.03-1.32-.27-1.98-.87-.42-.37-.95-1-1.58-1.9a13.1 13.1 0 0 1-1.67-3.33A12.2 12.2 0 0 1 2.6 12c0-1.47.32-2.74.95-3.8a5.6 5.6 0 0 1 2-2.02 5.37 5.37 0 0 1 2.7-.76c.53 0 1.23.16 2.1.49.86.32 1.42.49 1.66.49.18 0 .8-.2 1.85-.58 1-.36 1.84-.5 2.53-.45 1.87.15 3.28.89 4.21 2.22-1.68 1.02-2.5 2.44-2.49 4.27.02 1.42.53 2.6 1.54 3.55.46.43.97.77 1.54 1.01-.12.36-.26.7-.4 1.04z"/></svg>
+        <span><b>iPhone &amp; Apple Watch</b><small>Coming to the App Store. Developers can build it from the source today.</small></span></div>
+      <a href="#" id="hPwa">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>
+        <span><b>Any phone, right now</b><small>Use it in the browser, or Share → Add to Home Screen</small></span></a>
+    </div>
+  </div>
+</section>
+
+<!-- COACH -->
+<section id="coach" data-tab hidden>
+  <h1>Coach</h1>
+  <p class="lead">Build a session your way: a smart plan from the muscles you pick, or describe it and let AI build it.</p>
+  <div class="seg modes" role="group" aria-label="Planning mode"><button type="button" data-mode="smart" aria-pressed="true">Smart plan</button><button type="button" data-mode="ai" aria-pressed="false">AI coach</button></div>
+
+
+  <div class="card" data-only="ai">
     <div class="row spread"><h2 style="margin:0">On-device AI</h2><span class="tag" id="aiState">Not loaded</span></div>
     <p class="muted">A language model runs in this tab to pick exercises, build sessions and suggest swaps. It can only choose from the catalog, so it never invents exercises or advice. Downloaded once, then cached for offline use.</p>
     <label style="margin-top:10px">Model<select id="aiModel"></select></label>
@@ -255,10 +337,12 @@ ul.plain li:first-child{border-top:none}
 
   <div class="card">
     <h2>Build a session</h2>
-    <label>Describe it and let AI build it<input id="planAsk" maxlength="200" placeholder="e.g. upper body, go easy on my shoulders"></label>
-    <div class="row" style="margin-top:10px"><button class="primary" id="planAI">Build with AI</button><small class="muted" id="planAINote"></small></div>
-    <h3 style="margin-top:18px">Equipment you have</h3>
+    <div data-only="ai">
+      <label>Describe your session<input id="planAsk" maxlength="200" placeholder="e.g. upper body, go easy on my shoulders"></label>
+    </div>
+    <h3 style="margin-top:14px">Equipment you have</h3>
     <div class="row" id="gear" style="margin:6px 0 14px;gap:6px"></div>
+    <div data-only="smart">
     <h3>Quick focus</h3>
     <div class="row" id="focus" style="gap:6px"></div>
     <h3>Muscles <span id="muscleCount" style="color:var(--tint)"></span></h3>
@@ -266,12 +350,21 @@ ul.plain li:first-child{border-top:none}
     <div id="musclesMap"></div>
     <div class="legend" id="pickLegend"><span><i style="background:var(--tint)"></i>Selected</span><span><i style="background:var(--orange);opacity:.6"></i>Recovering</span><span><i style="background:var(--muscle-idle)"></i>Not selected</span></div>
     <details style="margin-top:10px"><summary style="font-size:14px">Muscle list</summary><div class="muscles" id="muscles" style="margin-top:10px"></div></details>
+    </div>
     <div class="grid2" style="margin-top:14px">
       <label>Time (min)<select id="minutes"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
-      <label>Sets per exercise<select id="setsPer"><option>2</option><option selected>3</option><option>4</option></select></label>
+      <label data-only="smart">Sets per exercise<select id="setsPer"><option>2</option><option selected>3</option><option>4</option></select></label>
     </div>
-    <div class="row" style="margin-top:14px"><button id="plan">Quick build from muscles</button><button class="ghost" id="shuffle" hidden>Shuffle</button></div>
+    <div class="row" style="margin-top:14px" data-only="smart"><button class="primary" id="plan">Build my session</button><button class="ghost" id="shuffle" hidden>Shuffle</button></div>
+    <div class="row" style="margin-top:14px" data-only="ai"><button class="primary" id="planAI">Build with AI</button><small class="muted" id="planAINote"></small></div>
+    <p class="muted" data-only="smart" style="font-size:13px;margin:8px 0 0">Picks proven exercises for each muscle from the catalog, with your equipment, sensor-countable lifts first. No AI needed.</p>
     <div id="planOut"></div>
+  </div>
+  <div class="card" id="findCard">
+    <h2>Find an exercise</h2>
+    <form class="ask" id="askForm"><input id="ask" placeholder="e.g. dumbbell chest press without a bench" aria-label="Describe an exercise" autocomplete="off"><button class="primary">Find</button></form>
+    <div class="row" style="margin-top:10px;gap:6px" id="examples"></div>
+    <div id="answer"></div>
   </div>
 </section>
 
@@ -485,7 +578,8 @@ ul.plain li:first-child{border-top:none}
 </main>
 
 <nav class="tabs" role="tablist">
-  <button role="tab" data-go="coach" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Coach</button>
+  <button role="tab" data-go="home" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button role="tab" data-go="coach" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Coach</button>
   <button role="tab" data-go="train" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Train</button>
   <button role="tab" data-go="mine" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>My plan</button>
   <button role="tab" data-go="log" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Log</button>

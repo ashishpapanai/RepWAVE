@@ -2,7 +2,7 @@
   "name": "Repwave",
   "short_name": "Repwave",
   "description": "Count reps with your phone, find exercises with an on-device AI, and log workouts.",
-  "start_url": "./#coach",
+  "start_url": "./#home",
   "scope": "./",
   "display": "standalone",
   "background_color": "#F2F2F7",

@@ -36,12 +36,13 @@ const css = name => getComputedStyle(document.documentElement).getPropertyValue(
 
 // ---------- tabs ----------
 function go(tab) {
-  if (!['coach', 'train', 'mine', 'log'].includes(tab)) tab = 'coach'
+  if (!['home', 'coach', 'train', 'mine', 'log'].includes(tab)) tab = 'home'
   document.querySelectorAll('[data-tab]').forEach(s => { s.hidden = s.id !== tab })
   document.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-selected', b.dataset.go === tab))
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab)
   if (tab === 'log') renderLog()
   if (tab === 'coach') renderMuscles()
+  if (tab === 'home') renderHome()
   if (tab === 'train') sizeCanvas($('wave'))
   scrollTo(0, 0)
 }
@@ -908,6 +909,61 @@ $('importCsv').onchange = async e => {
 const myPlan = initPlan({$, el, toast, rows, startRoutine, train: () => go('train')})
 if (current) setCurrent(current); else { th.value = 0.25; cd.value = 0.9; syncSliders(); setMode(mode) }
 renderQueue()
+
+// ---------- coach modes ----------
+function setPlanMode(mode) {
+  prefs.planMode = mode; savePrefs()
+  document.querySelectorAll('.modes [data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode))
+  document.querySelectorAll('#coach [data-only]').forEach(n => { n.hidden = n.dataset.only !== mode })
+}
+document.querySelectorAll('.modes [data-mode]').forEach(b => b.onclick = () => setPlanMode(b.dataset.mode))
+setPlanMode(prefs.planMode === 'ai' ? 'ai' : 'smart')
+
+// ---------- home ----------
+const MAJOR = ['chest', 'lats', 'middle back', 'shoulders', 'quadriceps', 'hamstrings', 'glutes', 'biceps', 'triceps', 'abdominals']
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+function renderHome() {
+  const now = new Date(), h = now.getHours()
+  $('hDate').textContent = now.toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'})
+  $('hHello').textContent = h < 5 ? 'Late session?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  const has = sets.length > 0
+  if (window.Capacitor?.isNativePlatform?.()) $('hApk').closest('.card').hidden = true
+  $('hIntro').hidden = has; $('hWeekCard').hidden = !has; $('hReady').hidden = !has; $('hLead').hidden = has
+  $('hPwa').onclick = e => { e.preventDefault(); toast(/iphone|ipad/i.test(navigator.userAgent) ? 'Tap Share, then Add to Home Screen' : 'Use your browser menu: Install app or Add to Home Screen') }
+  $('hStart').onclick = () => { setPlanMode('smart'); prefs.muscles = recoveredMuscles(); savePrefs(); go('coach'); seed = Date.now() % 997; if (prefs.muscles.length) { plan(); $('planOut').scrollIntoView({block: 'start', behavior: 'smooth'}) } else toast('Everything is still recovering. Rest day?') }
+  $('hTrain').onclick = () => go('train')
+  if (!has) { $('hStart').textContent = 'Plan my first session'; return }
+  const rec = recovery(sets, rows)
+  const pct = Math.round(MAJOR.reduce((a, m) => a + (rec[m]?.pct ?? 100), 0) / MAJOR.length)
+  $('hRing').style.setProperty('--p', pct); $('hPct').textContent = pct
+  const ready = MAJOR.filter(m => (rec[m]?.pct ?? 100) >= READY), tired = MAJOR.filter(m => (rec[m]?.pct ?? 100) < READY)
+  const list = a => a.slice(0, 3).map(m => NAME[m] || m).join(', ') + (a.length > 3 ? ` +${a.length - 3}` : '')
+  $('hWho').replaceChildren(el('b', {textContent: !tired.length ? 'Fully charged' : pct >= 65 ? 'Ready to train' : 'Take it easy'}), el('br'),
+    document.createTextNode(ready.length ? `Ready: ${list(ready)}` : 'Most muscles are still recovering'),
+    ...(tired.length ? [el('br'), el('span', {style: 'opacity:.8', textContent: `Recovering: ${list(tired)}`})] : []))
+  $('hStart').textContent = ready.length ? "Plan today's session" : 'Plan a light session'
+  // week strip, Monday first
+  const monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7)
+  const trained = new Set(sets.map(s => dayKey(new Date(s.timestamp))))
+  $('hWeek').replaceChildren(...Array.from({length: 7}, (_, i) => {
+    const d = new Date(monday); d.setDate(d.getDate() + i)
+    const on = trained.has(dayKey(d)), today = dayKey(d) === dayKey(now)
+    return el('div', {}, document.createTextNode(d.toLocaleDateString(undefined, {weekday: 'narrow'})),
+      el('i', {className: (on ? 'on' : '') + (today ? ' today' : ''), textContent: d.getDate(), title: on ? 'Trained' : ''}))
+  }))
+  let streak = 0
+  for (const d = new Date(now); trained.has(dayKey(d)) || (streak === 0 && dayKey(d) === dayKey(now)); d.setDate(d.getDate() - 1)) if (trained.has(dayKey(d))) streak++
+  const weekCount = Array.from({length: 7}, (_, i) => { const d = new Date(monday); d.setDate(d.getDate() + i); return trained.has(dayKey(d)) }).filter(Boolean).length
+  $('hStreak').textContent = streak > 1 ? `🔥 ${streak}-day streak` : `${weekCount} of 7 days`
+  const week = sets.filter(s => new Date(s.timestamp) >= monday)
+  $('hSets').textContent = week.length
+  $('hReps').textContent = week.reduce((a, s) => a + (s.reps || 0), 0)
+  const kg = week.reduce((a, s) => a + volume(s), 0)
+  $('hVol').textContent = kg >= 10000 ? (kg / 1000).toFixed(1) + 'k' : Math.round(kg)
+  const last = sets.reduce((a, s) => !a || s.timestamp > a.timestamp ? s : a, null)
+  $('hLast').textContent = last ? `Last set: ${last.exercise}, ${last.reps} reps · ${fmtDate(last.timestamp)}` : ''
+}
+
 go(location.hash.slice(1))
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   // The first visit isn't served by the worker, so it lacks the isolation headers that let the

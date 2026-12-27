@@ -1,0 +1,14 @@
+{
+  "appId": "io.github.ashishpapanai.repwave",
+  "appName": "Repwave",
+  "webDir": "www",
+  "server": {
+    "url": "https://ashishpapanai.github.io/RepWAVE/#home",
+    "allowNavigation": ["ashishpapanai.github.io", "www.strava.com", "strava.com"],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#FF2D55",
+    "allowMixedContent": false
+  }
+}
