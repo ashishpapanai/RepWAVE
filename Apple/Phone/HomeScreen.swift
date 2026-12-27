@@ -86,7 +86,7 @@ struct HomeScreen: View {
                     .font(.callout).opacity(0.95)
             }
             HStack {
-                Button(has ? (r.ready.isEmpty ? "Plan a light session" : "Plan today's session") : "Plan my first session", action: planToday)
+                Button(has ? (r.ready.isEmpty ? "Plan a light day" : "Plan today") : "Get started", action: planToday)
                     .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(Color(red: 0.76, green: 0.09, blue: 0.25)).bold()
                 Button("Exercises", action: train).buttonStyle(.bordered).tint(.white)
             }.controlSize(.large)

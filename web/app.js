@@ -4,6 +4,7 @@ import * as ai from './coach.js'
 import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
+import {drawCard, stats as dayStats, duration as fmtDuration} from './card.js'
 import {makeStrava} from './strava.js'
 import {shortlist, planPrompt, planGrammar, parsePlan, slots, swapOptions, swapPrompt, swapGrammar, parseSwap} from './ai-plan.js'
 import config from './config.js'
@@ -785,11 +786,23 @@ function renderShare() {
   if (list.some(([k]) => k === keep)) sel.value = keep
   const chosen = list.find(([k]) => k === sel.value)?.[1]
   $('shareText').textContent = chosen ? summary(chosen) : 'Log a set to share a workout.'
-  for (const id of ['shareSummary', 'shareStrava', 'stravaUpload']) $(id).disabled = !chosen
+  for (const id of ['shareImage', 'shareSummary', 'shareStrava', 'stravaUpload']) $(id).disabled = !chosen
   renderStrava()
 }
 $('shareDay').onchange = renderShare
 const shareSets = () => days(sets).find(([k]) => k === $('shareDay').value)?.[1]
+// Story-sized picture for Instagram, X, WhatsApp… through the share sheet; downloads on desktop.
+$('shareImage').onclick = async () => {
+  const daySets = shareSets(); if (!daySets) return
+  const blob = await drawCard(daySets, {icon: 'web/icon-512.png'})
+  const file = new File([blob], `repwave-${$('shareDay').value}.png`, {type: 'image/png'})
+  try {
+    if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], text: summary(daySets)}); return }
+  } catch (e) { if (e.name === 'AbortError') return }
+  const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(file), download: file.name})
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  toast('Image saved. Post it anywhere, e.g. as an Instagram story.')
+}
 $('shareSummary').onclick = async () => {
   const r = await shareText(summary(shareSets()))
   toast({shared: 'Shared', copied: 'Summary copied. Paste it anywhere.', failed: 'Could not share or copy on this browser'}[r] || 'Cancelled')
@@ -947,7 +960,7 @@ function renderHome() {
   $('hPwa').onclick = e => { e.preventDefault(); toast(/iphone|ipad/i.test(navigator.userAgent) ? 'Tap Share, then Add to Home Screen' : 'Use your browser menu: Install app or Add to Home Screen') }
   $('hStart').onclick = () => { setPlanMode('smart'); prefs.muscles = recoveredMuscles(); savePrefs(); go('coach'); seed = Date.now() % 997; if (prefs.muscles.length) { plan(); $('planOut').scrollIntoView({block: 'start', behavior: 'smooth'}) } else toast('Everything is still recovering. Rest day?') }
   $('hTrain').onclick = () => go('train')
-  if (!has) { $('hStart').textContent = 'Plan my first session'; return }
+  if (!has) { $('hStart').textContent = 'Get started'; return }
   const rec = recovery(sets, rows)
   const pct = Math.round(MAJOR.reduce((a, m) => a + (rec[m]?.pct ?? 100), 0) / MAJOR.length)
   $('hRing').style.setProperty('--p', pct); $('hPct').textContent = pct
@@ -956,7 +969,7 @@ function renderHome() {
   $('hWho').replaceChildren(el('b', {textContent: !tired.length ? 'Fully charged' : pct >= 65 ? 'Ready to train' : 'Take it easy'}), el('br'),
     document.createTextNode(ready.length ? `Ready: ${list(ready)}` : 'Most muscles are still recovering'),
     ...(tired.length ? [el('br'), el('span', {style: 'opacity:.8', textContent: `Recovering: ${list(tired)}`})] : []))
-  $('hStart').textContent = ready.length ? "Plan today's session" : 'Plan a light session'
+  $('hStart').textContent = ready.length ? 'Plan today' : 'Plan a light day'
   // week strip, Monday first
   const monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7)
   const trained = new Set(sets.map(s => dayKey(new Date(s.timestamp))))
