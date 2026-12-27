@@ -290,6 +290,13 @@ struct History: View {
     }
 }
 
+/// The system share sheet with a real photo, so it offers Save Image, Instagram, Messages and the rest.
+struct ActivitySheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
 /// The whole log as one JSON file (sets and watch exercises).
 struct Backup: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
@@ -322,7 +329,9 @@ struct SessionRow: View {
 struct SessionDetail: View {
     let day: Date
     @EnvironmentObject private var library: Library
-    @State private var image: Image?
+    @State private var image: UIImage?
+    @State private var sharing = false
+    @State private var saved = false
     @Environment(\.dismiss) private var dismiss
 
     private var w: WorkoutSession? { WorkoutSession.group(library.entries).first { $0.day == day } }
@@ -369,8 +378,11 @@ struct SessionDetail: View {
                     }
                 }
                 Section {
-                    if let image {
-                        ShareLink(item: image, preview: SharePreview("RepWave workout", image: image)) { Label("Share image", systemImage: "photo") }
+                    if image != nil {
+                        Button { sharing = true } label: { Label("Share image", systemImage: "photo") }
+                        Button {
+                            if let image { UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil); saved = true }
+                        } label: { Label(saved ? "Saved to Photos" : "Save to Photos", systemImage: saved ? "checkmark.circle.fill" : "square.and.arrow.down") }
                     }
                     ShareLink(item: w.summary) { Label("Share text", systemImage: "text.alignleft") }
                     if let file = w.tcxFile {
@@ -382,10 +394,11 @@ struct SessionDetail: View {
                 }
             }
             .navigationTitle(w.start.formatted(.dateTime.weekday(.abbreviated).day().month()))
+            .sheet(isPresented: $sharing) { if let image { ActivitySheet(items: [image]).presentationDetents([.medium, .large]) } }
             .task(id: w.sets.count) {
                 let r = ImageRenderer(content: ShareCard(w: w).environment(\.colorScheme, .dark))
-                r.scale = 2
-                if let ui = r.uiImage { image = Image(uiImage: ui) }
+                r.scale = 1080.0 / 405   // 1080×1920, Instagram story size
+                image = r.uiImage
             }
         } else {
             Text("This workout was deleted.").onAppear { dismiss() }
