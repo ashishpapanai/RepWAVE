@@ -40,8 +40,8 @@ ol li{margin-bottom:4px}
 .footnote{font-size:13px;color:var(--label-2);margin:6px 16px 0}
 
 /* swap sheet */
-dialog#swapDlg,dialog#wDlg{border:none;border-radius:16px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
-dialog#swapDlg::backdrop,dialog#wDlg::backdrop{background:rgba(0,0,0,.4)}
+dialog#swapDlg,dialog#wDlg,dialog#todayDlg{border:none;border-radius:20px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog#swapDlg::backdrop,dialog#wDlg::backdrop,dialog#todayDlg::backdrop{background:rgba(0,0,0,.4)}
 ul.plain.swaps li{cursor:pointer;justify-content:flex-start;gap:12px;text-align:left}
 ul.plain.swaps li:hover{background:var(--fill);border-radius:10px}
 ul.plain.swaps li>div{flex:1}
@@ -286,6 +286,18 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 .sess-ex li small{color:var(--label-2);flex:1}
 .sess-ex li button{min-height:32px;padding:2px 10px}
 .hr{display:block;color:var(--tint);font-size:12px;margin-top:2px}
+.hero .ready{cursor:pointer;border-radius:18px;transition:background .15s}
+.hero .ready:hover,.hero .ready:focus-visible{background:rgba(255,255,255,.1)}
+.hero .ready .who::after{content:"Tap for today's plan ›";display:block;margin-top:6px;font-size:13px;font-weight:600;opacity:.9}
+.today-top{display:flex;gap:16px;align-items:center}
+.today-top p{margin:0;font-size:15px}
+.today-top .tring{flex:none;width:78px;height:78px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#FF7A18,#FF2D55 55%,#5B21E6);color:#fff;text-align:center}
+.today-top .tring b{font:700 26px var(--rounded);display:block;line-height:1}.today-top .tring small{font-size:10px;color:#fff;opacity:.85}
+.today-list li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;padding:9px 0;border-bottom:.5px solid var(--separator)}
+#todayDlg:focus,#todayDlg:focus-visible{outline:none}
+.today-list .meter{order:3;flex-basis:100%;height:6px;border-radius:3px;background:var(--fill);overflow:hidden}.today-list .meter i{display:block;height:100%;border-radius:3px}
+.today-list li small{order:2;color:var(--label-2)}
+.plan-list li.add{justify-content:center}
 .watchgo{width:100%;margin-top:10px;border-radius:999px;background:var(--tint-soft);color:var(--tint)}
 .livebar{position:sticky;top:8px;z-index:6;display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 16px;border-radius:999px;color:#fff;background:linear-gradient(90deg,#FF7A18,#FF2D55 50%,#5B21E6);box-shadow:0 8px 22px rgba(255,45,85,.3)}
 .livebar div{flex:1;min-width:0}.livebar b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.livebar small{color:rgba(255,255,255,.9);font-size:12px}
@@ -315,7 +327,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
   <div class="hero">
     <div class="date" id="hDate"></div>
     <h1 id="hHello">Hello</h1>
-    <div class="ready" id="hReady" hidden>
+    <div class="ready" id="hReady" hidden role="button" tabindex="0" aria-label="Today: readiness per muscle and what to do">
       <div class="ring" id="hRing"><b><span id="hPct">0</span><small>READY</small></b></div>
       <div class="who" id="hWho"></div>
     </div>
@@ -654,6 +666,16 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
   <div class="ask"><input id="swapWhy" maxlength="120" placeholder="Why? e.g. shoulder hurts, no bench"><button class="primary" id="swapAsk">Ask AI</button></div>
   <p class="muted" id="swapNote" style="font-size:13px"></p>
   <ul class="plain swaps" id="swapList"></ul>
+</dialog>
+<dialog id="todayDlg" aria-labelledby="tTitle">
+  <form method="dialog" class="row spread"><h2 id="tTitle" style="margin:0">Today</h2><button class="ghost" value="close">Done</button></form>
+  <div class="today-top"><div class="tring"><b id="tPct">0</b><small>READY</small></div><p id="tAdvice"></p></div>
+  <button class="build" id="tPlan" style="width:100%;margin:6px 0 14px">⚡ Plan this session</button>
+  <h3 style="margin:8px 0 6px">Body signals</h3>
+  <p class="muted" id="tBody" style="font-size:14px;margin:0 0 12px"></p>
+  <h3 style="margin:8px 0 6px">Muscles</h3>
+  <ul class="plain today-list" id="tList"></ul>
+  <p class="muted" style="font-size:12px">An estimate from your logged sets, effort and body signals. Not medical advice.</p>
 </dialog>
 <dialog id="wDlg" aria-labelledby="wTitle">
   <form method="dialog" id="wForm">

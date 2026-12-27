@@ -346,8 +346,12 @@ function renderPlan(items, notes = [], byAI = false) {
         el('small', {textContent: ` ${it.sets} × ${it.reps || (prefs.profile ? GOALS[prefs.profile.goal].range.join('–') : '8–12')}${(w => w?.kg ? ` @ ${w.kg} kg` : '')(weightFor(r))} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
       el('div', {className: 'acts'},
         el('button', {className: 'ghost', textContent: 'Swap', 'aria-label': 'Swap ' + r.name, onclick: () => swap(r, nr => { items[i] = {...it, row: nr}; renderPlan(items, notes, byAI) })}),
-        el('button', {className: 'ghost', textContent: 'Details', onclick: () => { show(r); $('answer').scrollIntoView({behavior: 'smooth'}) }}))))
+        el('button', {className: 'ghost', textContent: 'Details', onclick: () => { show(r); $('answer').scrollIntoView({behavior: 'smooth'}) }}),
+        el('button', {className: 'ghost danger', textContent: '×', title: 'Remove', 'aria-label': 'Remove ' + r.name, onclick: () => { items.splice(i, 1); renderPlan(items, notes, byAI) }}))))
   })
+  list.append(el('li', {className: 'add'}, el('button', {className: 'ghost', textContent: '+ Add exercise', onclick: () => addExercise(items, nr => {
+    items.push({row: nr, sets: items[0]?.sets || 3, reps: items[0]?.reps}); renderPlan(items, notes, byAI)
+  })})))
   const routine = () => items.map(it => ({name: it.row.name, sets: it.sets, reps: it.reps}))
   out.replaceChildren(el('div', {className: 'result'},
     byAI ? el('p', {className: 'muted', style: 'font-size:13px', textContent: `Built by ${byAI.by} from ${byAI.n} catalog exercises that fit your equipment. Swap anything you don't like.`}) : '',
@@ -393,7 +397,34 @@ const SYN = {chest: ['pec', 'push'], shoulders: ['delt', 'shoulder', 'push', 'up
   abdominals: ['abs', 'core'], adductors: ['adductor', 'inner thigh', 'leg'], abductors: ['abductor', 'outer thigh', 'leg']}
 
 // ---------- swap ----------
+// Add to a planned session (Smart plan or AI coach): recovered muscles and your equipment first;
+// typing searches the whole catalog by name or muscle.
+function addExercise(items, onPick) {
+  const dlg = $('swapDlg'), have = new Set(items.map(it => it.row.name)), rec = recovery(withOutside(), rows)
+  const score = r => (rec[r.primaryMuscles[0]]?.pct ?? 100) + (prefs.gear.includes(r.equipment) ? 100 : 0)
+  const base = rows.filter(r => !have.has(r.name)).sort((a, b) => score(b) - score(a))
+  $('swapTitle').textContent = 'Add exercise'
+  $('swapFrom').textContent = 'Exercises for recovered muscles and equipment you have come first. Type to search everything.'
+  $('swapAsk').hidden = true; $('swapNote').textContent = ''
+  const q = $('swapWhy'); q.value = ''; q.placeholder = 'Search, e.g. rear delt, cable, squat'
+  const render = () => {
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean)
+    const hits = base.filter(r => words.every(w => (r.name + ' ' + r.equipment + ' ' + r.primaryMuscles.map(m => NAME[m] || m).join(' ')).toLowerCase().includes(w))).slice(0, 40)
+    $('swapList').replaceChildren(...hits.map(r => el('li', {tabIndex: 0, role: 'button',
+      onclick: () => { dlg.close(); onPick(r); toast(`Added ${r.name}`) }, onkeydown: e => { if (e.key === 'Enter') e.currentTarget.click() }},
+      r.image ? el('span', {className: 'thumb'}, el('img', {src: `web/img/${encodeURIComponent(r.image)}/1.webp`, alt: '', loading: 'lazy'})) : el('span', {className: 'noimg'}),
+      el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
+        el('small', {className: 'muted', textContent: `${NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${(rec[r.primaryMuscles[0]]?.pct ?? 100) < READY ? ' · still recovering' : ''}`})))))
+    if (!hits.length) $('swapList').replaceChildren(el('li', {textContent: 'Nothing matches. Try another word.'}))
+  }
+  q.oninput = render
+  render()
+  dlg.showModal()
+}
+
 function swap(row, onPick) {
+  $('swapTitle').textContent = 'Swap exercise'; $('swapAsk').hidden = false; $('swapWhy').oninput = null
+  $('swapWhy').placeholder = 'Why? e.g. shoulder hurts, no bench'
   const dlg = $('swapDlg'), options = swapOptions(row, rows, {gear: prefs.gear})
   $('swapFrom').textContent = `Replacing ${row.name}. Same main muscle (${(NAME[row.primaryMuscles[0]] || '').toLowerCase()}), equipment you have first.`
   $('swapWhy').value = ''; $('swapNote').textContent = ai.ready() || isCloud() ? '' : 'Pick one below, or type a reason and ask the on-device AI.'
@@ -967,6 +998,31 @@ setPlanMode(prefs.planMode === 'ai' ? 'ai' : 'smart')
 // ---------- home ----------
 const MAJOR = ['chest', 'lats', 'middle back', 'shoulders', 'quadriceps', 'hamstrings', 'glutes', 'biceps', 'triceps', 'abdominals']
 const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+// Tap the readiness card: today's readiness per muscle, body signals, and what to do today.
+const SPLITS = [['Push', ['chest', 'shoulders', 'triceps']], ['Pull', ['lats', 'middle back', 'biceps']], ['Legs', ['quadriceps', 'hamstrings', 'glutes']]]
+function openToday() {
+  if (!sets.length) return
+  const rec = recovery(withOutside(), rows), body = bodyReadiness()
+  const p = m => rec[m]?.pct ?? 100
+  const pct = Math.round(MAJOR.reduce((a, m) => a + p(m), 0) / MAJOR.length * body.factor)
+  const [bestName, bestMuscles] = SPLITS.map(([n, ms]) => [n, ms, ms.reduce((a, m) => a + p(m), 0) / ms.length]).sort((a, b) => b[2] - a[2])[0]
+  const allReady = MAJOR.every(m => p(m) >= READY)
+  let advice, focus = bestMuscles
+  if (body.factor < 0.8) { advice = 'Easy day. Your body signals are well below usual: try mobility, a walk or light technique work. If you lift, keep it to 2–3 sets per exercise at RPE 6–7.'; focus = MAJOR.filter(m => p(m) >= READY) }
+  else if (allReady) { advice = 'Everything is recovered. A full-body session or your favourite split, at normal effort.'; focus = ['chest', 'lats', 'quadriceps', 'shoulders', 'hamstrings'] }
+  else advice = `${bestName} day: ${bestMuscles.map(m => `${NAME[m]} ${p(m)}%`).join(', ')}.${body.factor < 1 ? ' Go a little lighter than usual.' : ''}`
+  $('tPct').textContent = pct
+  $('tAdvice').textContent = advice
+  $('tBody').textContent = $('hBodyText').textContent || 'Connect Apple Health or Health Connect to add HRV, resting heart rate and sleep.'
+  $('tList').replaceChildren(...[...MAJOR].sort((a, b) => p(a) - p(b)).map(m => {
+    const r = rec[m], v = p(m), ok = v >= READY
+    return el('li', {}, el('b', {textContent: NAME[m] || m}),
+      el('div', {className: 'meter'}, el('i', {style: `width:${v}%;background:${ok ? 'var(--green)' : v >= 50 ? 'var(--orange)' : 'var(--red)'}`})),
+      el('small', {textContent: ok ? `${v}% · ready` : `${v}% · ready in ${r.readyIn ? (r.readyIn >= 24 ? Math.round(r.readyIn / 24) + ' d' : r.readyIn + ' h') : '4+ d'}`}))
+  }))
+  $('tPlan').onclick = () => { $('todayDlg').close(); setPlanMode('smart'); prefs.muscles = focus.length ? focus : recoveredMuscles(); savePrefs(); go('coach'); seed = Date.now() % 997; plan(); $('planOut').scrollIntoView({block: 'start', behavior: 'smooth'}) }
+  $('todayDlg').showModal()
+}
 function renderHome() {
   try { renderSupport() } catch {}
   const now = new Date(), h = now.getHours()
@@ -978,6 +1034,8 @@ function renderHome() {
   $('hPwa').onclick = e => { e.preventDefault(); toast(/iphone|ipad/i.test(navigator.userAgent) ? 'Tap Share, then Add to Home Screen' : 'Use your browser menu: Install app or Add to Home Screen') }
   $('hStart').onclick = () => { setPlanMode('smart'); prefs.muscles = recoveredMuscles(); savePrefs(); go('coach'); seed = Date.now() % 997; if (prefs.muscles.length) { plan(); $('planOut').scrollIntoView({block: 'start', behavior: 'smooth'}) } else toast('Everything is still recovering. Rest day?') }
   $('hTrain').onclick = () => go('train')
+  $('hReady').onclick = openToday
+  $('hReady').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openToday() } }
   if (!has) { $('hStart').textContent = 'Get started'; return }
   const rec = recovery(withOutside(), rows)
   const body = bodyReadiness()
