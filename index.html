@@ -141,6 +141,9 @@ ul.plain li:first-child{border-top:none}
 .rec .meter{grid-column:span 2;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}
 .rec .meter i{display:block;height:100%;border-radius:2px}
 .summary{white-space:pre-wrap;font:15px/1.5 var(--sans);color:var(--label);background:var(--card-2);border-radius:10px;padding:12px;margin:12px 0}
+.strava{border-top:.5px solid var(--separator);margin-top:14px;padding-top:12px}
+.strava code{font:15px var(--mono);background:var(--fill);padding:1px 6px;border-radius:5px;user-select:all}
+#stravaUpload{background:#FC4C02;color:#fff}
 .due{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
 .privacy ul{margin:8px 0 12px;padding-left:18px;color:var(--label-2);font-size:15px}
 .privacy li{margin-bottom:4px}
@@ -360,10 +363,28 @@ ul.plain li:first-child{border-top:none}
     <pre class="summary" id="shareText"></pre>
     <div class="row" style="gap:6px">
       <button class="primary" id="shareSummary">Share summary</button>
+      <button id="stravaUpload" hidden>Upload to Strava</button>
       <button id="shareStrava">Strava file (.tcx)</button>
-      <a class="ghost" href="https://www.strava.com/upload/select" target="_blank" rel="noopener" style="padding:6px 8px;font-weight:600">Open Strava upload ↗</a>
     </div>
-    <p class="muted" style="font-size:13px">No Strava login here: download the file, upload it on Strava, and set the sport to Weight Training. Repwave never sees your Strava account.</p>
+    <div class="strava">
+      <div class="row spread"><b>Strava</b><span class="tag" id="stravaState">Not connected</span></div>
+      <p class="muted" id="stravaNote" style="font-size:13px">Connect once to upload workouts with one tap. Repwave has no server: you use your own free Strava API app, and its keys stay in this browser.</p>
+      <details id="stravaSetup">
+        <summary>Connect Strava</summary>
+        <ol>
+          <li>Open <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> and create an app. Any name and website work.</li>
+          <li>Set <b>Authorization Callback Domain</b> to <code id="stravaDomain"></code></li>
+          <li>Paste the Client ID and Client Secret below, then tap Connect and allow “Upload your activities”.</li>
+        </ol>
+        <div class="grid2">
+          <label>Client ID<input id="stravaId" inputmode="numeric" autocomplete="off" placeholder="12345"></label>
+          <label>Client Secret<input id="stravaSecret" type="password" autocomplete="off" placeholder="40 characters"></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="primary" id="stravaConnect">Connect</button></div>
+        <p class="muted" style="font-size:13px">The secret is stored only on this device and is never included in backups. New Strava apps work for your own account straight away.</p>
+      </details>
+      <div class="row" id="stravaLinked" hidden><a id="stravaLast" target="_blank" rel="noopener" hidden>View on Strava</a><button class="ghost danger" id="stravaOff">Disconnect</button></div>
+    </div>
   </div>
   <div class="card">
     <div class="row spread"><h2 style="margin:0">Volume</h2><span class="tag">Last 14 days · kg</span></div>

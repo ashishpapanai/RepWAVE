@@ -4,6 +4,7 @@ import * as ai from './coach.js'
 import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
+import {makeStrava} from './strava.js'
 import {bodyMap} from './body.js'
 
 const $ = id => document.getElementById(id)
@@ -611,7 +612,8 @@ function renderShare() {
   if (list.some(([k]) => k === keep)) sel.value = keep
   const chosen = list.find(([k]) => k === sel.value)?.[1]
   $('shareText').textContent = chosen ? summary(chosen) : 'Log a set to share a workout.'
-  for (const id of ['shareSummary', 'shareStrava']) $(id).disabled = !chosen
+  for (const id of ['shareSummary', 'shareStrava', 'stravaUpload']) $(id).disabled = !chosen
+  renderStrava()
 }
 $('shareDay').onchange = renderShare
 const shareSets = () => days(sets).find(([k]) => k === $('shareDay').value)?.[1]
@@ -624,6 +626,50 @@ $('shareStrava').onclick = async () => {
   const r = await deliver(`repwave-${$('shareDay').value}.tcx`, tcx(daySets), 'application/vnd.garmin.tcx+xml')
   if (r !== 'cancelled') toast('Upload this file on Strava, then set the sport to Weight Training')
 }
+// Strava: person's own API app, keys and tokens only in this browser
+const strava = makeStrava({store: localStorage, fetch: (...a) => fetch(...a)})
+const here = () => location.origin + location.pathname
+function renderStrava() {
+  const st = strava.status(), s = strava.state()
+  $('stravaDomain').textContent = location.hostname || 'localhost'
+  $('stravaState').textContent = st === 'connected' ? (s.athlete ? `Connected · ${s.athlete}` : 'Connected') : st === 'keys' ? 'Not authorised' : 'Not connected'
+  $('stravaState').className = 'tag' + (st === 'connected' ? ' ok' : '')
+  $('stravaUpload').hidden = st !== 'connected'
+  $('stravaSetup').hidden = st === 'connected'
+  $('stravaLinked').hidden = st !== 'connected'
+  $('stravaNote').hidden = st === 'connected'
+  if (s.clientId && !$('stravaId').value) $('stravaId').value = s.clientId
+  const id = s.uploaded?.[`repwave-${$('shareDay').value}`]
+  $('stravaUpload').textContent = id ? 'Uploaded to Strava ✓' : 'Upload to Strava'
+  $('stravaLast').hidden = !id; if (id) $('stravaLast').href = `https://www.strava.com/activities/${id}`
+}
+$('stravaConnect').onclick = () => {
+  try {
+    const nonce = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
+    location.assign(strava.authorizeUrl($('stravaId').value, $('stravaSecret').value || strava.state().clientSecret || '', here(), nonce))
+  } catch (e) { toast(e.message) }
+}
+$('stravaOff').onclick = async () => {
+  if (!confirm('Disconnect Strava and remove its keys from this device? Activities already on Strava stay there.')) return
+  await strava.disconnect(); $('stravaId').value = ''; $('stravaSecret').value = ''; renderStrava(); toast('Strava disconnected')
+}
+$('stravaUpload').onclick = async () => {
+  const daySets = shareSets(), day = $('shareDay').value, b = $('stravaUpload')
+  b.disabled = true
+  try {
+    const first = summary(daySets).split('\n')
+    const r = await strava.upload({tcx: tcx(daySets), name: first[0], description: first.slice(1).join('\n'), externalId: `repwave-${day}`, onStatus: t => b.textContent = t})
+    toast(r.duplicate ? 'Already on Strava' : 'Uploaded to Strava as Weight Training')
+  } catch (e) {
+    toast(e.status === 401 ? 'Strava access expired or revoked. Connect again.' : e instanceof TypeError ? 'Could not reach Strava. Check your connection.' : e.message)
+  }
+  b.disabled = false; renderStrava()
+}
+strava.handleRedirect(location.search).then(who => {
+  if (who === null) return
+  history.replaceState(null, '', here() + '#log'); go('log'); renderStrava(); toast(`Strava connected · ${who}`)
+}).catch(e => { history.replaceState(null, '', here() + '#log'); go('log'); renderStrava(); toast(e.message) })
+
 function drawChart() {
   const c = $('chart'); sizeCanvas(c)
   const g = c.getContext('2d'), W = c.width, H = c.height, d = devicePixelRatio || 1
