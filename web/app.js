@@ -5,6 +5,7 @@ import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
 import {makeStrava} from './strava.js'
+import config from './config.js'
 import {bodyMap} from './body.js'
 
 const $ = id => document.getElementById(id)
@@ -627,7 +628,8 @@ $('shareStrava').onclick = async () => {
   if (r !== 'cancelled') toast('Upload this file on Strava, then set the sport to Weight Training')
 }
 // Strava: person's own API app, keys and tokens only in this browser
-const strava = makeStrava({store: localStorage, fetch: (...a) => fetch(...a)})
+const strava = makeStrava({store: localStorage, fetch: (...a) => fetch(...a), shared: {clientId: config.stravaClientId, tokenUrl: config.stravaTokenUrl}})
+const nonce = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
 const here = () => location.origin + location.pathname
 function renderStrava() {
   const st = strava.status(), s = strava.state()
@@ -636,6 +638,10 @@ function renderStrava() {
   $('stravaState').className = 'tag' + (st === 'connected' ? ' ok' : '')
   $('stravaUpload').hidden = st !== 'connected'
   $('stravaSetup').hidden = st === 'connected'
+  $('stravaOne').hidden = st === 'connected' || !strava.hasShared()
+  $('stravaOwnLabel').textContent = strava.hasShared() ? 'Use your own Strava app instead' : 'Connect Strava'
+  $('stravaNote').textContent = strava.hasShared() ? 'Connect once to upload workouts with one tap. Your Strava login stays on this device; Repwave keeps no account or copy.'
+    : 'Connect once to upload workouts with one tap. Repwave has no server: you use your own free Strava API app, and its keys stay in this browser.'
   $('stravaLinked').hidden = st !== 'connected'
   $('stravaNote').hidden = st === 'connected'
   if (s.clientId && !$('stravaId').value) $('stravaId').value = s.clientId
@@ -645,10 +651,10 @@ function renderStrava() {
 }
 $('stravaConnect').onclick = () => {
   try {
-    const nonce = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
-    location.assign(strava.authorizeUrl($('stravaId').value, $('stravaSecret').value || strava.state().clientSecret || '', here(), nonce))
+    location.assign(strava.authorizeUrl($('stravaId').value, $('stravaSecret').value || strava.state().clientSecret || '', here(), nonce()))
   } catch (e) { toast(e.message) }
 }
+$('stravaShared').onclick = () => { try { location.assign(strava.sharedUrl(here(), nonce())) } catch (e) { toast(e.message) } }
 $('stravaOff').onclick = async () => {
   if (!confirm('Disconnect Strava and remove its keys from this device? Activities already on Strava stay there.')) return
   await strava.disconnect(); $('stravaId').value = ''; $('stravaSecret').value = ''; renderStrava(); toast('Strava disconnected')

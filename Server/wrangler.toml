@@ -1,0 +1,9 @@
+name = "repwave-strava"
+main = "strava-worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# Turn off request logging so no tokens are kept: observability is disabled.
+[observability]
+enabled = false
+[vars]
+ALLOWED_ORIGINS = "https://ashishpapanai.github.io,http://localhost:8765"

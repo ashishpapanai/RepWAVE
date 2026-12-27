@@ -1,7 +1,9 @@
-// Strava connection with no Repwave server: each person registers their own free Strava API app
-// and pastes its Client ID and Client Secret. Keys and tokens stay in this browser (localStorage key
-// `repwave.strava`); workouts go straight from this device to Strava, only when the person taps Upload.
-// Keys are left out of backups on purpose so they never land in a cloud file.
+// Strava connection. Two ways to connect, both keep tokens only in this browser (localStorage key
+// `repwave.strava`, left out of backups) and send workouts straight from this device to Strava:
+//  - shared: the site's own Strava app (web/config.js). Strava requires the app secret to stay off the
+//    client, so code and refresh tokens are swapped by a stateless relay (Server/strava-worker.js)
+//    that stores and logs nothing. Anyone can connect with one tap once Strava approves the app.
+//  - own app: a person pastes the Client ID and Secret of their own free Strava API app; no relay at all.
 
 export const KEY = 'repwave.strava'
 const OAUTH = 'https://www.strava.com/oauth'
@@ -14,7 +16,7 @@ const API = 'https://www.strava.com/api/v3'
  * @param {() => number} [o.now] ms clock
  * @param {(ms:number) => Promise<void>} [o.sleep]
  */
-export function makeStrava({store, fetch, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms))}) {
+export function makeStrava({store, fetch, shared = null, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms))}) {
   const read = () => { try { return JSON.parse(store.getItem(KEY)) || {} } catch { return {} } }
   const write = s => store.setItem(KEY, JSON.stringify(s))
   const form = o => { const f = new URLSearchParams(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f }
@@ -29,6 +31,20 @@ export function makeStrava({store, fetch, now = Date.now, sleep = ms => new Prom
     return body
   }
 
+  // Swap a code or refresh token: through the relay for the shared app, directly for an own app.
+  async function exchange(s, grant) {
+    if (s.mode === 'shared') {
+      if (!shared?.tokenUrl) throw new Error('This site has no Strava relay configured')
+      return json(await fetch(shared.tokenUrl, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(grant)}))
+    }
+    return json(await fetch(`${OAUTH}/token`, {method: 'POST', body: form({client_id: s.clientId, client_secret: s.clientSecret, ...grant})}))
+  }
+
+  function consent(clientId, redirectUri, nonce) {
+    const q = new URLSearchParams({client_id: clientId, redirect_uri: redirectUri, response_type: 'code', approval_prompt: 'auto', scope: 'activity:write', state: nonce})
+    return `${OAUTH}/authorize?${q}`
+  }
+
   function saveTokens(t) {
     const s = read()
     Object.assign(s, {access: t.access_token, refresh: t.refresh_token, expires: t.expires_at * 1000})
@@ -40,15 +56,23 @@ export function makeStrava({store, fetch, now = Date.now, sleep = ms => new Prom
     state: read,
     /** keys entered but not yet authorised, or fully connected */
     status() { const s = read(); return s.access ? 'connected' : s.clientId ? 'keys' : 'none' },
+    /** true when this site offers one-tap Connect through its own Strava app */
+    hasShared: () => !!(shared?.clientId && shared?.tokenUrl),
+
+    /** Consent URL for the site's shared app. */
+    sharedUrl(redirectUri, nonce) {
+      if (!this.hasShared()) throw new Error('One-tap Strava is not set up on this site')
+      write({...read(), mode: 'shared', clientId: String(shared.clientId), clientSecret: undefined, nonce})
+      return consent(String(shared.clientId), redirectUri, nonce)
+    },
 
     /** Store the person's app keys and return the Strava consent URL to open. */
     authorizeUrl(clientId, clientSecret, redirectUri, nonce) {
       clientId = String(clientId).trim(); clientSecret = String(clientSecret).trim()
       if (!/^\d+$/.test(clientId)) throw new Error('Client ID is the number shown on your Strava API page')
       if (!/^[0-9a-f]{40}$/i.test(clientSecret)) throw new Error('Client Secret is the 40-character code on your Strava API page')
-      write({...read(), clientId, clientSecret, nonce})
-      const q = new URLSearchParams({client_id: clientId, redirect_uri: redirectUri, response_type: 'code', approval_prompt: 'auto', scope: 'activity:write', state: nonce})
-      return `${OAUTH}/authorize?${q}`
+      write({...read(), mode: 'own', clientId, clientSecret, nonce})
+      return consent(clientId, redirectUri, nonce)
     },
 
     /** Finish the redirect back from Strava. Returns null when the URL is not a Strava callback. */
@@ -60,8 +84,7 @@ export function makeStrava({store, fetch, now = Date.now, sleep = ms => new Prom
       delete s.nonce; write(s)
       if (q.get('error')) throw new Error('Strava access was not granted')
       if (!(q.get('scope') || '').includes('activity:write')) throw new Error('Tick “Upload your activities” on Strava so Repwave can upload')
-      const t = await json(await fetch(`${OAUTH}/token`, {method: 'POST', body: form({client_id: s.clientId, client_secret: s.clientSecret, code: q.get('code'), grant_type: 'authorization_code'})}))
-      saveTokens(t)
+      saveTokens(await exchange(s, {grant_type: 'authorization_code', code: q.get('code')}))
       return read().athlete || 'your account'
     },
 
@@ -69,7 +92,7 @@ export function makeStrava({store, fetch, now = Date.now, sleep = ms => new Prom
       const s = read()
       if (!s.access) throw new Error('Connect Strava first')
       if (s.expires - now() > 60e3) return s.access
-      const t = await json(await fetch(`${OAUTH}/token`, {method: 'POST', body: form({client_id: s.clientId, client_secret: s.clientSecret, refresh_token: s.refresh, grant_type: 'refresh_token'})}))
+      const t = await exchange(s, {grant_type: 'refresh_token', refresh_token: s.refresh})
       saveTokens(t)
       return t.access_token
     },

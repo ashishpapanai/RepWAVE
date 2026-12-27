@@ -49,4 +49,17 @@ assert.equal(await s.token(), 'A2')
 await s.disconnect()
 assert.equal(mem.has(KEY), false)
 assert.ok(calls.some(([, u]) => u.endsWith('/deauthorize')))
+// shared site app: no secret in the browser, exchange goes through the relay
+const relayed = []
+const sh = makeStrava({store, fetch: async (url, opt = {}) => {
+  if (url === 'https://relay.example/token') { const g = JSON.parse(opt.body); relayed.push(g); assert.equal(g.client_secret, undefined)
+    return reply({access_token: 'S1', refresh_token: 'SR', expires_at: clock / 1000 + 3600, athlete: {firstname: 'Ana'}}) }
+  throw new Error('unexpected ' + url) }, shared: {clientId: '999', tokenUrl: 'https://relay.example/token'}, now: () => clock})
+assert.equal(sh.hasShared(), true)
+const su = new URL(sh.sharedUrl('https://me.github.io/RepWAVE/', 'n3'))
+assert.equal(su.searchParams.get('client_id'), '999')
+assert.equal(sh.state().clientSecret, undefined)
+assert.equal(await sh.handleRedirect('?state=n3&code=C&scope=activity:write'), 'Ana')
+assert.deepEqual(relayed[0], {grant_type: 'authorization_code', code: 'C'})
+assert.equal(makeStrava({store, fetch: fake}).hasShared(), false)
 console.log('Strava connector checks passed')
