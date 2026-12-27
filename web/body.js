@@ -180,3 +180,27 @@ export function bodyMap({style, onTap, compact = false, label = 'Body map', side
 }
 
 export const bodyLabel = m => LABEL[m] || m
+
+/**
+ * The same front or back figure drawn on a canvas (for the share image), with worked muscles lit up.
+ * load: {muscle: 0..1}. Draws the 200×440 figure at (x, y) scaled by `scale`.
+ */
+export function drawBody(g, x, y, scale, load, side = 'front', colors = {}) {
+  const c = {skin: 'rgba(255,255,255,.22)', line: 'rgba(255,255,255,.55)', idle: 'rgba(255,255,255,.13)',
+    lit: v => `rgba(255,214,10,${(0.4 + 0.6 * v).toFixed(2)})`, ...colors}
+  const shapes = side === 'back' ? BACK : FRONT
+  const halves = fn => { for (const flip of [false, true]) { g.save(); if (flip) { g.translate(200, 0); g.scale(-1, 1) } fn(); g.restore() } }
+  g.save(); g.translate(x, y); g.scale(scale, scale)
+  g.lineWidth = 3; g.strokeStyle = c.line; g.fillStyle = c.skin
+  halves(() => { for (const d of SILHOUETTE) { const p = new Path2D(d); g.stroke(p); g.fill(p) } })
+  halves(() => {
+    for (const [m, d] of Object.entries(shapes)) { g.fillStyle = load[m] ? c.lit(load[m]) : c.idle; g.fill(new Path2D(d)) }
+  })
+  g.strokeStyle = c.line; g.lineWidth = 2
+  for (const [tag, at] of side === 'back' ? NAPE : FACE) {
+    if (tag === 'path' && at.class === 'bm-hair') { g.fillStyle = c.line; g.fill(new Path2D(at.d)) }
+    else if (tag === 'path') g.stroke(new Path2D(at.d))
+    else { g.beginPath(); g.arc(at.cx, at.cy, at.r, 0, Math.PI * 2); g.fillStyle = c.line; g.fill() }
+  }
+  g.restore()
+}

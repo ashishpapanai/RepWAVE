@@ -12,7 +12,7 @@ export function days(sets) {
   return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]))
 }
 
-export function summary(daySets) {
+export function summary(daySets, muscles = []) {
   const groups = new Map()
   for (const s of daySets) groups.has(s.exercise) ? groups.get(s.exercise).push(s) : groups.set(s.exercise, [s])
   const lines = [...groups].map(([name, list]) => {
@@ -21,7 +21,8 @@ export function summary(daySets) {
   })
   const volume = daySets.reduce((a, s) => a + (s.weight_kg || 0) * s.reps, 0)
   const date = new Date(daySets[0].timestamp).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'})
-  return `Strength workout · ${date}\n${lines.join('\n')}\n${daySets.length} sets${volume ? ` · ${Math.round(volume).toLocaleString()} kg total volume` : ''}\nTracked with RepWave`
+  const chart = muscles.length ? `\n\nMuscles worked\n${muscles.join('\n')}\n` : '\n'
+  return `Strength workout · ${date}\n${lines.join('\n')}\n${daySets.length} sets${volume ? ` · ${Math.round(volume).toLocaleString()} kg total volume` : ''}${chart}Tracked with RepWave`
 }
 
 /** A Garmin TCX file Strava's "Upload activity" page accepts. No GPS or heart rate: time and notes only. */

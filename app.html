@@ -274,6 +274,17 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 .wsug .keep,.wsug .start{background:var(--tint-soft);color:var(--tint)}
 #hBody .stats b{font-size:20px}
 #hBodyTag.good{background:rgba(52,199,89,.15);color:var(--green)}#hBodyTag.low,#hBodyTag.very{background:rgba(255,149,0,.15);color:var(--orange)}
+.sess{border-top:.5px solid var(--separator);padding:10px 0}
+.sess summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;cursor:pointer;list-style:none;padding:4px 0}
+.sess summary::-webkit-details-marker{display:none}
+.sess summary span{color:var(--label-2);font-size:14px}
+.sess-ex{margin:10px 0 0;padding:10px 12px;background:var(--card-2);border-radius:14px}
+.sess-ex b{font-size:15px}
+.sess-ex ol{margin:6px 0 0;padding:0;list-style:none}
+.sess-ex li{display:flex;align-items:center;gap:10px;min-height:32px;font-size:15px}
+.sess-ex li i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--fill);color:var(--label-2);font-size:12px;display:grid;place-items:center;flex:none}
+.sess-ex li small{color:var(--label-2);flex:1}
+.sess-ex li button{min-height:32px;padding:2px 10px}
 .hr{display:block;color:var(--tint);font-size:12px;margin-top:2px}
 .watchgo{width:100%;margin-top:10px;border-radius:999px;background:var(--tint-soft);color:var(--tint)}
 .livebar{position:sticky;top:8px;z-index:6;display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 16px;border-radius:999px;color:#fff;background:linear-gradient(90deg,#FF7A18,#FF2D55 50%,#5B21E6);box-shadow:0 8px 22px rgba(255,45,85,.3)}
@@ -320,7 +331,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
   <div class="card" id="hWeekCard">
     <div class="row spread"><h2 style="margin:0">This week</h2><span class="tag" id="hStreak"></span></div>
     <div class="week" id="hWeek" style="margin-top:12px"></div>
-    <div class="stats"><div><b id="hSets">0</b><small>sets</small></div><div><b id="hReps">0</b><small>reps</small></div><div><b id="hVol">0</b><small>kg lifted</small></div></div>
+    <div class="stats"><div><b id="hSessions">0</b><small>sessions</small></div><div><b id="hSets">0</b><small>sets</small></div><div><b id="hVol">0</b><small>kg lifted</small></div></div>
     <p class="muted" id="hLast" style="margin:14px 0 0;font-size:14px"></p>
   </div>
 
@@ -618,7 +629,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
     <div class="row spread"><h2 style="margin:0">History</h2>
       <div class="row" style="gap:4px"><button class="ghost" id="exportCsv">Export CSV</button><label class="ghost" style="color:var(--tint);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Import CSV<input type="file" id="importCsv" accept=".csv,text/csv" hidden></label></div>
     </div>
-    <div class="scroll"><table><thead><tr><th>When</th><th>Exercise</th><th>Reps</th><th>kg</th><th>RPE</th><th></th></tr></thead><tbody id="history"></tbody></table></div>
+    <div id="history"></div>
     <p class="muted" id="emptyLog">No sets yet.</p>
   </div>
   <div class="card">

@@ -14,7 +14,8 @@ import {suggest as suggestWeight, GOALS} from './weights.js'
 import {makeCalibration, fit as fitCounter, KEEP as CALIB_SETS} from './calibrate.js'
 import {due as dueWorkouts} from './health.js'
 import * as cloud from './cloud.js'
-import {bodyMap} from './body.js'
+import {bodyMap, bodyLabel} from './body.js'
+import {sessions, week as weekStats, muscleLoad, muscleChart} from './sessions.js'
 
 const $ = id => document.getElementById(id)
 const el = (tag, props = {}, ...kids) => {
@@ -439,7 +440,9 @@ $('plan').onclick = () => { seed = 1; plan() }
 $('shuffle').onclick = () => { seed = (Date.now() & 0xffff) + 7; plan() }
 
 // ---------- train ----------
-const lookup = name => rows.find(r => r.name === name)
+const lookup = name => rows.find(r => r.name === name) || rows.find(r => r.name.toLowerCase() === String(name).toLowerCase())
+const loadOf = list => muscleLoad(list, lookup)
+const chartOf = list => muscleChart(loadOf(list), bodyLabel)
 let current = prefs.current && lookup(prefs.current) || null
 let mode = prefs.mode
 let setTimes = null
@@ -745,13 +748,24 @@ function renderLog() {
   const days = new Set(sets.filter(s => now - Date.parse(s.timestamp) < 30 * 864e5).map(s => s.timestamp.slice(0, 10)))
   $('stats').replaceChildren(...[['Sets this week', week.length], ['kg lifted this week', Math.round(week.reduce((a, s) => a + volume(s), 0)).toLocaleString()], ['Days trained (30 d)', days.size]]
     .map(([k, v]) => el('div', {}, el('small', {textContent: k}), el('b', {textContent: v}))))
+  // One card per workout: exercises, each with its sets.
   const body = $('history')
-  body.replaceChildren(...sets.map((s, i) => [s, i]).reverse().slice(0, 200).map(([s, i]) => el('tr', {},
-    el('td', {textContent: fmtDate(s.timestamp)}), el('td', {}, s.exercise, ...(s.hr_avg ? [el('small', {className: 'hr', textContent: `♥ ${s.hr_avg} · peak ${s.hr_max}`, title: `Average ${s.hr_avg} bpm, peak ${s.hr_max} bpm`})] : [])), el('td', {className: 'num', textContent: s.reps}),
-    el('td', {className: 'num', textContent: s.weight_kg ?? '–'}), el('td', {className: 'num', textContent: s.rpe ?? '–'}),
-    el('td', {}, el('button', {className: 'ghost danger', textContent: 'Delete', 'aria-label': 'Delete set', onclick: () => {
-      if (confirm(`Delete ${s.exercise}, ${s.reps} reps?`)) { sets.splice(i, 1); saveSets(); renderLog() }
-    }})))))
+  body.replaceChildren(...sessions(sets).slice(0, 60).map((w, k) => {
+    const date = w.start.toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'})
+    const det = el('details', {className: 'sess', open: k < 3},
+      el('summary', {}, el('b', {textContent: date}),
+        el('span', {textContent: `${fmtDuration(w.minutes)} · ${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'} · ${w.sets} sets${w.volume ? ` · ${w.volume.toLocaleString()} kg` : ''}`})))
+    for (const e of w.exercises) {
+      det.append(el('div', {className: 'sess-ex'}, el('b', {textContent: e.name}),
+        el('ol', {}, ...e.sets.map((s, n) => el('li', {}, el('i', {textContent: n + 1}),
+          el('span', {className: 'num', textContent: `${s.reps}${s.weight_kg ? ` × ${s.weight_kg} kg` : ' reps'}`}),
+          el('small', {textContent: [s.rpe != null ? `RPE ${s.rpe}` : '', s.hr_avg ? `♥ ${s.hr_avg} · peak ${s.hr_max}` : ''].filter(Boolean).join(' · ')}),
+          el('button', {className: 'ghost danger', textContent: '×', title: 'Delete set', 'aria-label': `Delete ${s.exercise} set, ${s.reps} reps`, onclick: () => {
+            if (confirm(`Delete ${s.exercise}, ${s.reps} reps?`)) { sets.splice(s.index, 1); saveSets(); renderLog() }
+          }}))))))
+    }
+    return det
+  }))
   $('emptyLog').hidden = sets.length > 0
   const best = {}
   for (const s of sets) if (s.weight_kg > 0) {
@@ -788,7 +802,7 @@ function renderShare() {
   sel.replaceChildren(...list.map(([k, v]) => el('option', {value: k, textContent: new Date(v[0].timestamp).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'}) + ` · ${v.length} sets`})))
   if (list.some(([k]) => k === keep)) sel.value = keep
   const chosen = list.find(([k]) => k === sel.value)?.[1]
-  $('shareText').textContent = chosen ? summary(chosen) : 'Log a set to share a workout.'
+  $('shareText').textContent = chosen ? summary(chosen, chartOf(chosen)) : 'Log a set to share a workout.'
   for (const id of ['shareImage', 'shareSummary', 'shareStrava', 'stravaUpload']) $(id).disabled = !chosen
   renderStrava()
 }
@@ -797,17 +811,17 @@ const shareSets = () => days(sets).find(([k]) => k === $('shareDay').value)?.[1]
 // Story-sized picture for Instagram, X, WhatsApp… through the share sheet; downloads on desktop.
 $('shareImage').onclick = async () => {
   const daySets = shareSets(); if (!daySets) return
-  const blob = await drawCard(daySets, {icon: 'web/icon-512.png'})
+  const blob = await drawCard(daySets, {icon: 'web/icon-512.png', load: loadOf(daySets), label: bodyLabel})
   const file = new File([blob], `repwave-${$('shareDay').value}.png`, {type: 'image/png'})
   try {
-    if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], text: summary(daySets)}); return }
+    if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], text: summary(daySets, chartOf(daySets))}); return }
   } catch (e) { if (e.name === 'AbortError') return }
   const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(file), download: file.name})
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   toast('Image saved. Post it anywhere, e.g. as an Instagram story.')
 }
 $('shareSummary').onclick = async () => {
-  const r = await shareText(summary(shareSets()))
+  const r = await shareText(summary(shareSets(), chartOf(shareSets())))
   toast({shared: 'Shared', copied: 'Summary copied. Paste it anywhere.', failed: 'Could not share or copy on this browser'}[r] || 'Cancelled')
 }
 $('shareStrava').onclick = async () => {
@@ -851,7 +865,7 @@ $('stravaUpload').onclick = async () => {
   const daySets = shareSets(), day = $('shareDay').value, b = $('stravaUpload')
   b.disabled = true
   try {
-    const first = summary(daySets).split('\n')
+    const first = summary(daySets, chartOf(daySets)).split('\n')
     const r = await strava.upload({tcx: tcx(daySets), name: first[0], description: first.slice(1).join('\n'), externalId: `repwave-${day}`, onStatus: t => b.textContent = t})
     toast(r.duplicate ? 'Already on Strava' : 'Uploaded to Strava as Weight Training')
   } catch (e) {
@@ -990,10 +1004,10 @@ function renderHome() {
   for (const d = new Date(now); trained.has(dayKey(d)) || (streak === 0 && dayKey(d) === dayKey(now)); d.setDate(d.getDate() - 1)) if (trained.has(dayKey(d))) streak++
   const weekCount = Array.from({length: 7}, (_, i) => { const d = new Date(monday); d.setDate(d.getDate() + i); return trained.has(dayKey(d)) }).filter(Boolean).length
   $('hStreak').textContent = streak > 1 ? `🔥 ${streak}-day streak` : `${weekCount} of 7 days`
-  const week = sets.filter(s => new Date(s.timestamp) >= monday)
-  $('hSets').textContent = week.length
-  $('hReps').textContent = week.reduce((a, s) => a + (s.reps || 0), 0)
-  const kg = week.reduce((a, s) => a + volume(s), 0)
+  const wk = weekStats(sets, now)
+  $('hSessions').textContent = wk.sessions
+  $('hSets').textContent = wk.sets
+  const kg = wk.volume
   $('hVol').textContent = kg >= 10000 ? (kg / 1000).toFixed(1) + 'k' : Math.round(kg)
   const last = sets.reduce((a, s) => !a || s.timestamp > a.timestamp ? s : a, null)
   $('hLast').textContent = last ? `Last set: ${last.exercise}, ${last.reps} reps · ${fmtDate(last.timestamp)}` : ''
