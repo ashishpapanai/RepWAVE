@@ -7,6 +7,7 @@ import {days, summary, tcx, deliver, shareText} from './share.js'
 import {makeStrava} from './strava.js'
 import {shortlist, planPrompt, planGrammar, parsePlan, slots, swapOptions, swapPrompt, swapGrammar, parseSwap} from './ai-plan.js'
 import config from './config.js'
+import {makeLicence, lemonPost} from './licence.js'
 import * as cloud from './cloud.js'
 import {bodyMap} from './body.js'
 
@@ -962,6 +963,44 @@ function renderHome() {
   $('hVol').textContent = kg >= 10000 ? (kg / 1000).toFixed(1) + 'k' : Math.round(kg)
   const last = sets.reduce((a, s) => !a || s.timestamp > a.timestamp ? s : a, null)
   $('hLast').textContent = last ? `Last set: ${last.exercise}, ${last.reps} reps · ${fmtDate(last.timestamp)}` : ''
+}
+
+
+// ---------- licence (downloaded app only; the website is free) ----------
+const native = !!window.Capacitor?.isNativePlatform?.()
+const licence = makeLicence({store: localStorage, post: lemonPost, config})
+function openLicence(force = false) {
+  const d = $('licDlg'), st = licence.state()
+  $('licLater').hidden = force
+  $('licTitle').textContent = st.status === 'expired' ? 'Your free week is over' : 'Unlock Repwave'
+  $('licMsg').textContent = ''
+  if (!d.open) d.showModal()
+}
+function renderLicence() {
+  if (!native) return
+  const st = licence.state()
+  $('licBar').hidden = st.status !== 'trial'
+  if (st.status === 'trial') $('licBarTitle').textContent = `Free trial · ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left`
+  if (st.status === 'expired') openLicence(true)
+}
+if (native) {
+  $('licBarBuy').onclick = () => openLicence()
+  $('licBuy').onclick = () => { const url = licence.checkoutUrl(); if (url) window.open(url, '_blank'); else toast('Checkout isn’t set up yet') }
+  $('licLater').onclick = () => $('licDlg').close()
+  // Expired: the dialog can't be dismissed with Escape or the back gesture.
+  $('licDlg').addEventListener('cancel', e => { if (licence.state().status === 'expired') e.preventDefault() })
+  $('licActivate').onclick = async () => {
+    const b = $('licActivate'); b.disabled = true; $('licMsg').style.color = ''; $('licMsg').textContent = 'Checking…'
+    try {
+      await licence.activate($('licKey').value, 'Repwave Android')
+      $('licDlg').close(); renderLicence(); toast('Unlocked for life. Thank you!')
+    } catch (e) { $('licMsg').style.color = 'var(--red)'; $('licMsg').textContent = e.message }
+    b.disabled = false
+  }
+  licence.recheck().then(renderLicence)
+  addEventListener('hashchange', renderLicence)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) renderLicence() })
+  renderLicence()
 }
 
 go(location.hash.slice(1))

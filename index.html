@@ -40,8 +40,8 @@ ol li{margin-bottom:4px}
 .footnote{font-size:13px;color:var(--label-2);margin:6px 16px 0}
 
 /* swap sheet */
-dialog#swapDlg{border:none;border-radius:16px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
-dialog#swapDlg::backdrop{background:rgba(0,0,0,.4)}
+dialog#swapDlg,dialog#licDlg{border:none;border-radius:16px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog#swapDlg::backdrop,dialog#licDlg::backdrop{background:rgba(0,0,0,.4)}
 ul.plain.swaps li{cursor:pointer;justify-content:flex-start;gap:12px;text-align:left}
 ul.plain.swaps li:hover{background:var(--fill);border-radius:10px}
 ul.plain.swaps li>div{flex:1}
@@ -250,6 +250,15 @@ ul.plain li:first-child{border-top:none}
 .get small{display:block;color:var(--label-2);font-size:13px}
 .get .soon{opacity:.75}
 .modes{margin:0 0 14px}
+.lic{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px}
+.lic small{display:block;color:var(--label-2);font-size:13px}
+dialog#licDlg{max-width:420px;padding:22px 20px}
+#licDlg .licHead{text-align:center}
+#licDlg .licHead img{border-radius:15px;display:block;margin:4px auto 10px}
+#licDlg h2{margin:0 0 8px;text-align:center}
+#licDlg #licLead{text-align:center}
+.licList{margin:0 0 16px;padding-left:20px;color:var(--label-2);font-size:15px}
+.licList li{margin-bottom:4px}
 [hidden]{display:none!important}
 .toast{position:fixed;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--card-2);color:var(--label);padding:12px 18px;border-radius:14px;font-size:15px;z-index:9;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.18)}
 </style>
@@ -267,6 +276,10 @@ ul.plain li:first-child{border-top:none}
 <div class="card due" id="dueBanner" hidden role="alert"></div>
 <!-- HOME -->
 <section id="home" data-tab>
+  <div class="card lic" id="licBar" hidden>
+    <div><b id="licBarTitle"></b><small id="licBarText">Then a one-time €5 for lifetime access.</small></div>
+    <button class="primary" id="licBarBuy">Unlock</button>
+  </div>
   <div class="hero">
     <div class="date" id="hDate"></div>
     <h1 id="hHello">Hello</h1>
@@ -590,6 +603,17 @@ ul.plain li:first-child{border-top:none}
   <div class="ask"><input id="swapWhy" maxlength="120" placeholder="Why? e.g. shoulder hurts, no bench"><button class="primary" id="swapAsk">Ask AI</button></div>
   <p class="muted" id="swapNote" style="font-size:13px"></p>
   <ul class="plain swaps" id="swapList"></ul>
+</dialog>
+<dialog id="licDlg" aria-labelledby="licTitle">
+  <div class="licHead"><img src="web/icon.svg" width="64" height="64" alt=""><h2 id="licTitle">Unlock Repwave</h2></div>
+  <p id="licLead">One payment of <b>€5</b>, yours for life. No subscription, no account, and your data stays on your phone.</p>
+  <ul class="licList"><li>Every feature, including future updates</li><li>Rep counting, smart and AI plans, recovery</li><li>Supports an independent, open-source app</li></ul>
+  <button class="go" id="licBuy" style="width:100%">Buy lifetime licence · €5</button>
+  <p class="muted" style="font-size:13px;margin:10px 0 16px;text-align:center">Opens a secure checkout. Your key arrives by email.</p>
+  <label>Already bought it? Enter your key<input id="licKey" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"></label>
+  <div class="row" style="margin-top:10px"><button class="primary" id="licActivate">Activate</button><button class="ghost" id="licLater">Not now</button></div>
+  <p id="licMsg" role="status" style="font-size:14px;margin:10px 0 0"></p>
+  <p class="muted" style="font-size:12px;margin:14px 0 0">Prefer free? Repwave is open source: use it in the browser at ashishpapanai.github.io/RepWAVE or build it yourself.</p>
 </dialog>
 <div class="toast" id="toast" hidden role="status"></div>
 <script type="module" src="web/app.js"></script>
