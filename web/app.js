@@ -8,6 +8,8 @@ import {makeStrava} from './strava.js'
 import {shortlist, planPrompt, planGrammar, parsePlan, slots, swapOptions, swapPrompt, swapGrammar, parseSwap} from './ai-plan.js'
 import config from './config.js'
 import {makeLicence, lemonPost} from './licence.js'
+import {suggest as suggestWeight, GOALS} from './weights.js'
+import {makeCalibration, fit as fitCounter, KEEP as CALIB_SETS} from './calibrate.js'
 import * as cloud from './cloud.js'
 import {bodyMap} from './body.js'
 
@@ -337,7 +339,7 @@ function renderPlan(items, notes = [], byAI = false) {
     list.append(el('li', {},
       el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
         el('span', {className: 'tag tint', textContent: NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]}),
-        el('small', {textContent: ` ${it.sets} × ${it.reps || '8–12'} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
+        el('small', {textContent: ` ${it.sets} × ${it.reps || (prefs.profile ? GOALS[prefs.profile.goal].range.join('–') : '8–12')}${(w => w?.kg ? ` @ ${w.kg} kg` : '')(weightFor(r))} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
       el('div', {className: 'acts'},
         el('button', {className: 'ghost', textContent: 'Swap', 'aria-label': 'Swap ' + r.name, onclick: () => swap(r, nr => { items[i] = {...it, row: nr}; renderPlan(items, notes, byAI) })}),
         el('button', {className: 'ghost', textContent: 'Details', onclick: () => { show(r); $('answer').scrollIntoView({behavior: 'smooth'}) }}))))
@@ -466,10 +468,13 @@ function setCurrent(r) {
   $('tMeta').replaceChildren(...metaTags(current).map(([t, cls]) => el('span', {className: 'tag ' + (cls || ''), textContent: t})))
   $('tCue').textContent = current.cue || ''
   $('tDemo').replaceChildren(...[demo(current, true)].filter(Boolean))
-  th.value = current.threshold ?? 0.25; cd.value = current.cooldown ?? 0.9
+  const tuned = prefs.calib?.[current.name]
+  th.value = tuned?.th ?? current.threshold ?? 0.25; cd.value = tuned?.cd ?? current.cooldown ?? 0.9
+  try { renderCalib() } catch {}   // not ready yet during startup
   syncSliders()
   $('strapTip').textContent = (TIPS[current.profile] || TIPS.mixed) + ' A phone lying on the bench or loose in a pocket can\'t count reps.'
   setMode(current.profile === 'manual' ? 'tap' : prefs.mode)
+  if (typeof renderSuggest === 'function' && $('tSuggest')) try { renderSuggest() } catch {}
   if (current.profile === 'manual') $('tCue').textContent += ' The wrist barely moves in this exercise, so tap to count (or try the sensor anyway).'
   renderQueue()
 }
@@ -544,7 +549,7 @@ function drawWave() {
     g.fillText(running ? 'Waiting for motion…' : 'Start a set to see your motion', W / 2, H / 2 + 24 * d)
   }
 }
-let peaks = []
+let peaks = [], rec = [], lastRec = null
 function ring() { $('gauge').style.setProperty('--p', Math.min(100, (+$('tCount').textContent || 0) / 12 * 100)) }
 function pulse() { const n = $('gauge'); ring(); n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse') }
 
@@ -557,7 +562,9 @@ function onMotion(e) {
   if (!gotMotion) { gotMotion = true; rawMode = useRaw; counter.raw = useRaw }
   if (!armed) return
   const G = 9.80665
-  counter.push(performance.now() / 1000, a.x / G, a.y / G, a.z / G)
+  const t = performance.now() / 1000
+  counter.push(t, a.x / G, a.y / G, a.z / G)
+  if (rec.length < 6000 * 4) rec.push(t, a.x / G, a.y / G, a.z / G)
   const axes = counter.axes
   let best = 0
   for (let i = 1; i < 3; i++) if (axes[i].energy > axes[best].energy) best = i
@@ -601,7 +608,7 @@ async function start() {
         armed = true; started = Date.now(); setMode('tap'); $('tStatus').textContent = 'Tap each rep'; return
       }
       if (left > 0) { $('tStatus').textContent = `Strap your phone on… ${left}`; return }
-      armed = true; lastRep = Date.now(); counter = new Counter(+th.value, +cd.value); counter.raw = rawMode
+      armed = true; lastRep = Date.now(); counter = new Counter(+th.value, +cd.value); counter.raw = rawMode; rec = []
       $('tStatus').textContent = 'Go! Counting with phone motion'; navigator.vibrate?.(200); beep(); say('Go')
     }
     const s = Math.floor((Date.now() - started) / 1000)
@@ -615,6 +622,7 @@ async function start() {
 function end() {
   if (!running) return
   running = false; armed = false; clearInterval(tick); $('tDemo').hidden = running
+  lastRec = mode === 'sensor' && rec.length ? {name: current.name, samples: rec, raw: rawMode, counted: counter.reps} : null; rec = []
   say(counter.reps ? `Set done. ${counter.reps} reps` : 'Set done')
   // Keep the screen awake between sets of a hands-free session.
   if (!(prefs.handsFree && prefs.queue.length)) { try { wake?.release() } catch {} }
@@ -622,7 +630,10 @@ function end() {
   if (!$('tStatus').textContent.startsWith('No reps')) $('tStatus').textContent = 'Set ended'
   const last = [...sets].reverse().find(s => s.exercise === current.name)
   $('rReps').value = counter.reps || ''
-  $('rKg').value = last?.weight_kg ?? ''
+  const w = weightFor(current)
+  // Today's last weight if you've already done a set, otherwise the suggestion.
+  const today = last && new Date(last.timestamp).toDateString() === new Date().toDateString()
+  $('rKg').value = (today ? last.weight_kg : w?.kg ?? last?.weight_kg) ?? ''
   $('rRpe').value = ''
   $('review').hidden = false
   $('review').scrollIntoView({behavior: 'smooth', block: 'center'})
@@ -640,7 +651,8 @@ function cancelAutosave(reset = true) {
   clearInterval(autosaveTimer); autosaveTimer = null
   if (reset) $('rSave').textContent = 'Save set'
 }
-for (const ev of ['pointerdown', 'focusin', 'keydown']) $('review').addEventListener(ev, e => { if (e.target !== $('rSave')) cancelAutosave() })
+// Only a real edit stops the auto-save: with the phone strapped on, skin or a sleeve can touch the screen.
+for (const ev of ['input', 'change']) $('review').addEventListener(ev, () => cancelAutosave())
 $('tStart').onclick = start
 $('tEnd').onclick = end
 $('tapPad').onclick = () => { if (running) { counter.reps++; $('tCount').textContent = counter.reps; navigator.vibrate?.(20); pulse() } }
@@ -654,6 +666,7 @@ $('rSave').onclick = () => {
   if (Number.isNaN(rpe) || (rpe != null && rpe * 2 % 1)) return toast('RPE is 1–10 in half steps')
   sets.push({timestamp: new Date().toISOString(), exercise: current.name, reps, weight_kg: kg, rpe})
   saveSets()
+  learnCounter(reps)
   $('review').hidden = true; $('tCount').textContent = '0'; $('tStatus').textContent = 'Saved'
   const q = prefs.queue[0]
   if (q && q.name === current.name && ++q.done >= q.sets) {
@@ -783,7 +796,7 @@ $('shareSummary').onclick = async () => {
 $('shareStrava').onclick = async () => {
   const daySets = shareSets()
   const r = await deliver(`repwave-${$('shareDay').value}.tcx`, tcx(daySets), 'application/vnd.garmin.tcx+xml')
-  if (r !== 'cancelled') toast('Upload this file on Strava, then set the sport to Weight Training')
+  if (r !== 'cancelled') toast('Saved. Tap “Upload it on Strava”, choose the file, and set the sport to Weight Training. Free, no subscription needed.')
 }
 // Strava: person's own API app, keys and tokens only in this browser
 const strava = makeStrava({store: localStorage, fetch: (...a) => fetch(...a), shared: {clientId: config.stravaClientId, tokenUrl: config.stravaTokenUrl}})
@@ -914,10 +927,10 @@ renderQueue()
 // ---------- coach modes ----------
 function setPlanMode(mode) {
   prefs.planMode = mode; savePrefs()
-  document.querySelectorAll('.modes [data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode))
+  document.querySelectorAll('.modes [data-plan]').forEach(b => b.setAttribute('aria-pressed', b.dataset.plan === mode))
   document.querySelectorAll('#coach [data-only]').forEach(n => { n.hidden = n.dataset.only !== mode })
 }
-document.querySelectorAll('.modes [data-mode]').forEach(b => b.onclick = () => setPlanMode(b.dataset.mode))
+document.querySelectorAll('.modes [data-plan]').forEach(b => b.onclick = () => setPlanMode(b.dataset.plan))
 setPlanMode(prefs.planMode === 'ai' ? 'ai' : 'smart')
 
 // ---------- home ----------
@@ -1002,6 +1015,75 @@ if (native) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) renderLicence() })
   renderLicence()
 }
+
+
+// ---------- smart weights ----------
+const beforeToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return sets.filter(s => new Date(s.timestamp) < d) }
+const weightFor = r => prefs.profile ? suggestWeight(r, beforeToday(), prefs.profile) : null
+const LABEL = {up: '↑ Go up', down: '↓ Go lighter', keep: '= Same weight', start: 'Start here'}
+function renderSuggest() {
+  const box = $('tSuggest')
+  if (!current) { box.hidden = true; return }
+  box.hidden = false
+  if (!prefs.profile) {
+    box.replaceChildren(el('div', {style: 'flex:1'}, el('strong', {textContent: 'Not sure what weight to use?'}), el('small', {textContent: 'Answer 5 quick questions for a starting weight that adapts as you log sets.'})),
+      el('button', {className: 'primary', textContent: 'Set up', onclick: openWeights}))
+    return
+  }
+  const w = weightFor(current)
+  if (!w) { box.hidden = true; return }
+  const reps = `${w.reps[0]}–${w.reps[1]} reps`
+  box.replaceChildren(
+    el('b', {textContent: w.kg == null ? 'Body' : `${w.kg} kg`}),
+    el('div', {style: 'flex:1;min-width:0'}, el('strong', {textContent: (w.kg != null && ['dumbbell', 'kettlebells'].includes(current.equipment) ? 'each hand · ' : '') + reps}), el('small', {textContent: w.why})),
+    ...(LABEL[w.action] ? [el('span', {className: 'arrow ' + w.action, textContent: LABEL[w.action]})] : []))
+  box.title = 'Tap to change your answers'
+  box.onclick = openWeights
+}
+function openWeights() {
+  const f = $('wForm'), p = prefs.profile
+  if (p) for (const k of ['goal', 'level', 'sex', 'step']) { const i = f.querySelector(`input[name=${k}][value="${p[k]}"]`); if (i) i.checked = true }
+  if (p?.bw) f.elements.bw.value = p.bw
+  $('wDlg').showModal()
+}
+$('wDlg').addEventListener('close', () => {
+  if ($('wDlg').returnValue !== 'save') return
+  const f = new FormData($('wForm'))
+  const bw = +f.get('bw')
+  if (!(bw >= 30 && bw <= 250)) return toast('Enter a body weight between 30 and 250 kg')
+  prefs.profile = {goal: f.get('goal'), level: f.get('level'), sex: f.get('sex'), step: +f.get('step'), bw}
+  savePrefs(); renderSuggest(); toast(`Weights set for ${GOALS[prefs.profile.goal].label.toLowerCase()}`)
+})
+renderSuggest()
+
+
+// ---------- personal counter tuning ----------
+const calibration = makeCalibration(localStorage)
+prefs.calib ||= {}
+const defaultsFor = r => ({th: r.threshold ?? 0.25, cd: r.cooldown ?? 0.9})
+function learnCounter(truth) {
+  const r = lastRec; lastRec = null
+  if (!r || r.name !== current?.name || !calibration.add(r.name, r.samples, truth, r.raw)) return
+  const f = fitCounter(calibration.recordings(r.name), defaultsFor(lookup(r.name) || current))
+  if (!f) return
+  const was = prefs.calib[r.name]
+  prefs.calib[r.name] = {th: f.th, cd: f.cd, sets: f.sets}
+  savePrefs()
+  th.value = f.th; cd.value = f.cd; syncSliders(); renderCalib()
+  if (r.counted !== truth || (was && (was.th !== f.th || was.cd !== f.cd)))
+    setTimeout(() => toast(f.err === 0 ? `Counter tuned to you: it would have counted ${f.sets > 1 ? `all ${f.sets} recent sets` : 'that set'} right` : `Counter tuned to you from ${f.sets} set${f.sets > 1 ? 's' : ''}`), 1600)
+}
+function renderCalib() {
+  const c = current && prefs.calib[current.name]
+  $('calibNote').replaceChildren(c
+    ? document.createTextNode(`Tuned to you from ${Math.min(c.sets, CALIB_SETS)} of ${CALIB_SETS} sets of this exercise. `)
+    : document.createTextNode('Learning: fix the rep count before saving and the counter tunes itself to you over your next 5 sets. '),
+    ...(c ? [el('button', {className: 'ghost', type: 'button', textContent: 'Reset', style: 'min-height:0;padding:0 4px', onclick: () => {
+      calibration.forget(current.name); delete prefs.calib[current.name]; savePrefs()
+      const d = defaultsFor(current); th.value = d.th; cd.value = d.cd; syncSliders(); renderCalib(); toast('Counter reset to the defaults')
+    }})] : []))
+}
+renderCalib()
 
 go(location.hash.slice(1))
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

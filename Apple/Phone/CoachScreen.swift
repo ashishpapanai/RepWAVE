@@ -22,6 +22,8 @@ struct CoachScreen: View {
     @AppStorage("coachSets") private var setsPer = 3
     @State private var notes: [String] = []
     @FocusState private var typing: Bool
+    @State private var profile = WeightProfile.saved
+    @State private var setupWeights = false
     /// Set by Home's "Plan today's session": build a smart plan from recovered muscles on appear.
     @Binding var autoPlan: [String]?
 
@@ -98,6 +100,11 @@ struct CoachScreen: View {
                             }))
                     }
                 }
+                Button {
+                    setupWeights = true
+                } label: {
+                    LabeledContent("Smart weights", value: profile.map { $0.goal == "strength" ? "Strength" : $0.goal == "endurance" ? "Endurance" : "Muscle" } ?? "Set up · 5 questions")
+                }
                 if mode == "smart" {
                     Button("Build my session") { typing = false; smartBuild() }.bold()
                         .disabled(muscles.isEmpty || gear.isEmpty)
@@ -116,8 +123,8 @@ struct CoachScreen: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.lift.name).bold()
-                                Text("\(item.sets) × \(item.reps) · \(item.lift.primaryMuscles.first ?? "") · \(item.lift.equipment)")
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                Text(detail(item)).font(.subheadline).foregroundStyle(.secondary)
+                                if let w = suggestion(item) { Text(w.why).font(.caption).foregroundStyle(.tertiary) }
                             }
                             Spacer()
                             Button("Swap") { swapping = item }.buttonStyle(.borderless)
@@ -128,7 +135,7 @@ struct CoachScreen: View {
                     Button("Add all to watch") {
                         var added = 0
                         for item in plan where !library.exercises.contains(where: { $0.name == item.lift.name }) {
-                            if (try? library.add(Exercise(name: item.lift.name, cue: "\(item.sets)×\(item.reps) · " + item.lift.cue))) != nil { added += 1 }
+                            if (try? library.add(Exercise(name: item.lift.name, cue: detail(item, short: true) + " · " + item.lift.cue))) != nil { added += 1 }
                         }
                         note = added == 0 ? "Already on your watch." : "Added \(added) to your watch library."
                     }
@@ -145,6 +152,7 @@ struct CoachScreen: View {
         }
         .onAppear(perform: consumeAutoPlan)
         .onChange(of: autoPlan) { _, _ in consumeAutoPlan() }
+        .sheet(isPresented: $setupWeights) { WeightSetup { profile = $0 } }
         .sheet(item: $swapping) { item in
             SwapSheet(lift: item.lift, gear: gear, engine: engine, model: model) { new in
                 if let i = plan.firstIndex(where: { $0.id == item.id }) { plan[i].lift = new }
@@ -161,6 +169,18 @@ struct CoachScreen: View {
             .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
             .foregroundStyle(on ? .white : .primary)
             .buttonStyle(.plain)
+    }
+
+    private func suggestion(_ item: Planner.Item) -> WeightSuggestion? {
+        profile.flatMap { Weights.suggest(item.lift, library.entries, $0) }
+    }
+    private func detail(_ item: Planner.Item, short: Bool = false) -> String {
+        let reps = profile.map { "\($0.range.lowerBound)–\($0.range.upperBound)" } ?? "\(item.reps)"
+        var text = "\(item.sets)×\(reps)"
+        if let w = suggestion(item), w.kg != nil {
+            text += " @ " + Weights.label(w, item.lift) + (w.action == "up" ? " ↑" : w.action == "down" ? " ↓" : "")
+        }
+        return short ? text : text + " · \(item.lift.primaryMuscles.first ?? "") · \(item.lift.equipment)"
     }
 
     private func smartBuild() {

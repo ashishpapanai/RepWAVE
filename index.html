@@ -40,8 +40,8 @@ ol li{margin-bottom:4px}
 .footnote{font-size:13px;color:var(--label-2);margin:6px 16px 0}
 
 /* swap sheet */
-dialog#swapDlg,dialog#licDlg{border:none;border-radius:16px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
-dialog#swapDlg::backdrop,dialog#licDlg::backdrop{background:rgba(0,0,0,.4)}
+dialog#swapDlg,dialog#licDlg,dialog#wDlg{border:none;border-radius:16px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog#swapDlg::backdrop,dialog#licDlg::backdrop,dialog#wDlg::backdrop{background:rgba(0,0,0,.4)}
 ul.plain.swaps li{cursor:pointer;justify-content:flex-start;gap:12px;text-align:left}
 ul.plain.swaps li:hover{background:var(--fill);border-radius:10px}
 ul.plain.swaps li>div{flex:1}
@@ -250,6 +250,24 @@ ul.plain li:first-child{border-top:none}
 .get small{display:block;color:var(--label-2);font-size:13px}
 .get .soon{opacity:.75}
 .modes{margin:0 0 14px}
+dialog#wDlg{max-width:460px;overflow-y:auto}
+.wq{border:none;padding:0;margin:0 0 14px}
+.wq legend{font-weight:600;font-size:15px;margin-bottom:6px}
+.wq legend small,.wq label small{color:var(--label-2);font-weight:400;font-size:13px}
+.wq label{display:inline-flex;align-items:center;gap:6px;margin:0 8px 6px 0;padding:7px 12px;border-radius:999px;background:var(--fill);font-size:15px;cursor:pointer}
+.wq label:has(input:checked){background:var(--tint);color:#fff}
+.wq label:has(input:checked) small{color:rgba(255,255,255,.85)}
+.wq input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+.wq label.wnum{background:none;padding:0}
+.wq label.wnum input{width:110px}
+.wsug{display:flex;gap:12px;align-items:center;margin:10px 0;padding:12px 14px;border-radius:14px;background:var(--fill-2)}
+.wsug b{font:700 22px var(--rounded);white-space:nowrap}
+.wsug strong{font-size:15px}
+.wsug small{display:block;color:var(--label-2);font-size:13px;margin-top:2px}
+.wsug .arrow{font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.wsug .up{background:var(--green-soft);color:var(--green)}
+.wsug .down{background:var(--red-soft);color:var(--red)}
+.wsug .keep,.wsug .start{background:var(--tint-soft);color:var(--tint)}
 .lic{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px}
 .lic small{display:block;color:var(--label-2);font-size:13px}
 dialog#licDlg{max-width:420px;padding:22px 20px}
@@ -328,7 +346,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
 <section id="coach" data-tab hidden>
   <h1>Coach</h1>
   <p class="lead">Build a session your way: a smart plan from the muscles you pick, or describe it and let AI build it.</p>
-  <div class="seg modes" role="group" aria-label="Planning mode"><button type="button" data-mode="smart" aria-pressed="true">Smart plan</button><button type="button" data-mode="ai" aria-pressed="false">AI coach</button></div>
+  <div class="seg modes" role="group" aria-label="Planning mode"><button type="button" data-plan="smart" aria-pressed="true">Smart plan</button><button type="button" data-plan="ai" aria-pressed="false">AI coach</button></div>
 
 
   <div class="card" data-only="ai">
@@ -395,6 +413,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
       <button class="ghost" id="tPick">Change</button>
     </div>
     <p id="tCue"></p>
+    <div class="wsug" id="tSuggest" hidden></div>
     <div id="tDemo"></div>
     <div class="seg" id="modeRow" role="group" aria-label="Counting mode">
       <button data-mode="sensor" aria-pressed="true">Phone sensor</button>
@@ -438,13 +457,14 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
       <button id="tEnd" disabled>End</button>
     </div>
     <label class="check handsfree"><span>Hands-free<br><small>Save each set and start the next after rest</small></span><input type="checkbox" class="switch" id="handsFree"></label>
-    <details class="settings"><summary>Sensor settings</summary>
+    <details class="settings"><summary>Rep counter tuning</summary>
+      <p class="muted" id="calibNote" style="font-size:13.5px;margin:10px 0 0"></p>
       <div class="grid2" style="margin-top:10px">
-        <label>Threshold (g) <output id="thOut"></output><input type="range" id="th" min="0.05" max="0.8" step="0.01"></label>
-        <label>Cooldown (s) <output id="cdOut"></output><input type="range" id="cd" min="0.3" max="2" step="0.05"></label>
+        <label>Threshold <output id="thOut"></output> g<small class="muted" style="display:block;font-weight:400">How strong a movement must be to count. Raise it if extra reps are counted.</small><input type="range" id="th" min="0.05" max="0.8" step="0.01"></label>
+        <label>Cooldown <output id="cdOut"></output> s<small class="muted" style="display:block;font-weight:400">Shortest time between two reps. Raise it if slow reps count twice.</small><input type="range" id="cd" min="0.3" max="2" step="0.05"></label>
         <label>Rest between sets<select id="restLen"><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option><option value="120">2 min</option></select></label>
       </div>
-      <p class="muted" style="font-size:13.5px">After you tap Start set you get 3 seconds to strap the phone on. The set ends on its own after 8 seconds without a rep. With hands-free on, it saves after 5 seconds (touch the review to edit instead) and the next set starts when rest ends. Lower the threshold for slow reps. Raise it if extra reps are counted.</p>
+      <p class="muted" style="font-size:13.5px">After you tap Start set you get 3 seconds to strap the phone on. The set ends on its own after 8 seconds without a rep. With hands-free on, it saves after 5 seconds (change any value to stop that) and the next set starts when rest ends.</p>
     </details>
   </div>
 
@@ -537,6 +557,7 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
       <button class="primary" id="shareSummary">Share summary</button>
       <button id="stravaUpload" hidden>Upload to Strava</button>
       <button id="shareStrava">Strava file (.tcx)</button>
+      <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener" id="stravaUploadPage" style="font-size:15px">Upload it on Strava ↗</a>
     </div>
     <div class="strava">
       <div class="row spread"><b>Strava</b><span class="tag" id="stravaState">Not connected</span></div>
@@ -603,6 +624,32 @@ dialog#licDlg{max-width:420px;padding:22px 20px}
   <div class="ask"><input id="swapWhy" maxlength="120" placeholder="Why? e.g. shoulder hurts, no bench"><button class="primary" id="swapAsk">Ask AI</button></div>
   <p class="muted" id="swapNote" style="font-size:13px"></p>
   <ul class="plain swaps" id="swapList"></ul>
+</dialog>
+<dialog id="wDlg" aria-labelledby="wTitle">
+  <form method="dialog" id="wForm">
+    <h2 id="wTitle" style="margin:0 0 4px">Smart weights</h2>
+    <p class="muted" style="margin:0 0 14px;font-size:15px">Five quick questions to pick your starting weights. Then Repwave adjusts them from the sets you log. Stays on this device.</p>
+    <fieldset class="wq"><legend>1. Your goal</legend>
+      <label><input type="radio" name="goal" value="strength">Get stronger <small>4–6 reps</small></label>
+      <label><input type="radio" name="goal" value="muscle" checked>Build muscle <small>8–12 reps</small></label>
+      <label><input type="radio" name="goal" value="endurance">Tone and endurance <small>12–20 reps</small></label></fieldset>
+    <fieldset class="wq"><legend>2. How long have you been lifting?</legend>
+      <label><input type="radio" name="level" value="new" checked>New <small>under 6 months</small></label>
+      <label><input type="radio" name="level" value="some">A while <small>6 months–2 years</small></label>
+      <label><input type="radio" name="level" value="experienced">Experienced <small>2+ years</small></label></fieldset>
+    <fieldset class="wq"><legend>3. Body weight</legend>
+      <label class="wnum"><input type="number" name="bw" min="30" max="250" step="0.5" inputmode="decimal" required placeholder="70"> kg</label></fieldset>
+    <fieldset class="wq"><legend>4. Sex <small>used only for typical strength levels</small></legend>
+      <label><input type="radio" name="sex" value="female">Woman</label>
+      <label><input type="radio" name="sex" value="male">Man</label>
+      <label><input type="radio" name="sex" value="other" checked>Prefer not to say</label></fieldset>
+    <fieldset class="wq"><legend>5. Smallest weight jump you have</legend>
+      <label><input type="radio" name="step" value="1">1 kg</label>
+      <label><input type="radio" name="step" value="2" checked>2 kg</label>
+      <label><input type="radio" name="step" value="2.5">2.5 kg</label></fieldset>
+    <div class="row" style="margin-top:14px"><button class="primary" value="save" id="wSave">Save</button><button class="ghost" value="cancel" formnovalidate>Not now</button></div>
+    <p class="muted" style="font-size:12px;margin:12px 0 0">General guidance for healthy adults, not medical advice. Always pick a weight you can control with good form.</p>
+  </form>
 </dialog>
 <dialog id="licDlg" aria-labelledby="licTitle">
   <div class="licHead"><img src="web/icon.svg" width="64" height="64" alt=""><h2 id="licTitle">Unlock Repwave</h2></div>
