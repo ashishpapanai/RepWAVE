@@ -54,7 +54,7 @@ try: devs = json.load(open(sys.argv[1]))["result"]["devices"]
 except Exception: devs = []
 for d in devs:
     hw, cp = d.get("hardwareProperties", {}), d.get("connectionProperties", {})
-    if hw.get("platform") == "iOS" and cp.get("tunnelState") != "unavailable" and cp.get("pairingState") == "paired":
+    if hw.get("platform") == "iOS" and hw.get("reality", "physical") == "physical" and cp.get("tunnelState") != "unavailable" and cp.get("pairingState") == "paired":
         if d.get("deviceProperties", {}).get("developerModeStatus") == "disabled":
             print("DEVMODE"); break
         print(hw.get("udid") or d.get("identifier")); break
@@ -73,7 +73,7 @@ try: devs = json.load(open(sys.argv[1]))["result"]["devices"]
 except Exception: devs = []
 for d in devs:
     hw, cp = d.get("hardwareProperties", {}), d.get("connectionProperties", {})
-    if hw.get("platform") == "watchOS" and cp.get("pairingState") == "paired":
+    if hw.get("platform") == "watchOS" and hw.get("reality", "physical") == "physical" and cp.get("pairingState") == "paired":
         if d.get("deviceProperties", {}).get("developerModeStatus") == "disabled":
             print("DEVMODE"); break
         print(hw.get("udid") or d.get("identifier")); break
