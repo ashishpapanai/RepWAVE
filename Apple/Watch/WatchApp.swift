@@ -8,6 +8,19 @@ struct RepwaveWatch: App {
     var body: some Scene {
         WindowGroup {
             NavigationStack {
+                #if DEBUG
+                // Simulator screenshots: launch with `-screen ready|recording|review|rest` to open a set directly.
+                if let screen = UserDefaults.standard.string(forKey: "screen") {
+                    SetScreen(exercise: Exercise(name: "Dumbbell Bicep Curl", cue: "Elbows tucked, full range"), preview: screen)
+                } else { home }
+                #else
+                home
+                #endif
+            }.environmentObject(library).environmentObject(workout)
+        }
+    }
+
+    private var home: some View {
                 List {
                     WorkoutBanner()
                     NavigationLink("All exercises") { CatalogScreen() }
@@ -28,8 +41,6 @@ struct RepwaveWatch: App {
                     }
                     Text(library.status).font(.caption2)
                 }.navigationTitle("RepWave")
-            }.environmentObject(library).environmentObject(workout)
-        }
     }
 }
 
@@ -70,8 +81,10 @@ struct SetScreen: View {
     @State private var rest: Int?
     @AppStorage("restSeconds") private var restSeconds = 60
     private let lift: Lift?
-    init(exercise: Exercise) {
+    private let preview: String?
+    init(exercise: Exercise, preview: String? = nil) {
         self.exercise = exercise
+        self.preview = preview
         let match = Lift.lookup(exercise.name)
         lift = match
         _threshold = State(initialValue: match?.threshold ?? 0.4)
@@ -122,6 +135,16 @@ struct SetScreen: View {
          .navigationBarBackButtonHidden(recorder.phase != .ready)
          .task(id: recorder.phase) { await review() }
          .task(id: rest == nil) { await resting() }
+         #if DEBUG
+         .onAppear {
+             switch preview {
+             case "recording": recorder.phase = .recording; recorder.reps = 7
+             case "review": recorder.phase = .review; recorder.reps = 10; kg = 12.5; rpe = 8
+             case "rest": rest = 47
+             default: break
+             }
+         }
+         #endif
     }
 
     private func begin() {
