@@ -1,0 +1,8 @@
+{
+  "name": "repwave-wear-link",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Connects the RepWave Android app to the RepWave Wear OS watch app.",
+  "main": "index.js",
+  "capacitor": {"android": {"src": "android"}}
+}

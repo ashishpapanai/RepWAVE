@@ -1158,6 +1158,47 @@ if (HC) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncHealth(); renderHealth() } })
 }
 
+// ---------- Wear OS watch (Android app) ----------
+// Same flow as the Apple Watch: start a set from the phone, follow it live, and the watch's saved
+// sets land in this log. Only shown when a RepWave watch is connected.
+const WEAR = native ? (window.Capacitor.Plugins?.WearLink || window.Capacitor.registerPlugin?.('WearLink')) : null
+prefs.wearSeen ||= []
+async function wearCheck() {
+  if (!WEAR) return
+  try { const st = await WEAR.status(); $('tWatch').hidden = !st.watches?.length; if (st.watches?.length) $('tWatch').textContent = `⌚ Start on ${st.watches[0].name || 'watch'}` } catch { $('tWatch').hidden = true }
+  try {
+    const {sets: got = []} = await WEAR.takeSets()
+    let added = 0
+    for (const w of got) {
+      if (!w?.id || prefs.wearSeen.includes(w.id)) continue
+      sets.push({timestamp: w.timestamp, exercise: w.exercise, reps: w.reps, weight_kg: w.weight_kg || null, rpe: w.rpe ?? null,
+        ...(w.hr_avg ? {hr_avg: w.hr_avg, hr_max: w.hr_max} : {}), source: 'watch'})
+      prefs.wearSeen = [...prefs.wearSeen, w.id].slice(-500); added++
+    }
+    if (added) { saveSets(); savePrefs(); toast(`${added} set${added === 1 ? '' : 's'} from your watch`); go(location.hash.slice(1)) }
+  } catch {}
+}
+if (WEAR) {
+  $('tWatch').onclick = async () => {
+    if (!current) return toast('Pick an exercise first')
+    try { await WEAR.start({exercise: current.name, cue: current.cue || '', kg: weightFor(current)?.kg || 0}); toast('Starting on your watch…') }
+    catch (e) { toast(e.message || 'Couldn’t reach the watch') }
+  }
+  let liveTimer
+  WEAR.addListener?.('live', l => {
+    clearTimeout(liveTimer)
+    if (l.phase === 'done') { $('liveBar').hidden = true; wearCheck(); return }
+    $('liveBar').hidden = false; $('liveName').textContent = l.exercise
+    $('liveState').textContent = {recording: 'Counting on your watch', review: 'Check the count on your watch', rest: 'Resting', countdown: 'Get ready…'}[l.phase] || 'Ready on your watch'
+    $('liveReps').textContent = ['recording', 'review'].includes(l.phase) ? l.reps : ''
+    $('liveHr').textContent = l.bpm ? `♥ ${l.bpm}` : ''
+    if (l.phase === 'rest') wearCheck()
+    liveTimer = setTimeout(() => { $('liveBar').hidden = true }, 120e3)
+  })
+  wearCheck(); setInterval(wearCheck, 20e3)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wearCheck() })
+}
+
 go(location.hash.slice(1))
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   // The first visit isn't served by the worker, so it lacks the isolation headers that let the

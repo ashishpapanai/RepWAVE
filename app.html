@@ -274,6 +274,10 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 .wsug .keep,.wsug .start{background:var(--tint-soft);color:var(--tint)}
 #hBody .stats b{font-size:20px}
 #hBodyTag.good{background:rgba(52,199,89,.15);color:var(--green)}#hBodyTag.low,#hBodyTag.very{background:rgba(255,149,0,.15);color:var(--orange)}
+.watchgo{width:100%;margin-top:10px;border-radius:999px;background:var(--tint-soft);color:var(--tint)}
+.livebar{position:sticky;top:8px;z-index:6;display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 16px;border-radius:999px;color:#fff;background:linear-gradient(90deg,#FF7A18,#FF2D55 50%,#5B21E6);box-shadow:0 8px 22px rgba(255,45,85,.3)}
+.livebar div{flex:1;min-width:0}.livebar b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.livebar small{color:rgba(255,255,255,.9);font-size:12px}
+.livebar strong{font:700 28px var(--rounded)}.livebar em{font-style:normal;font-size:13px;font-weight:600}
 .support{display:flex;align-items:center;gap:12px}
 .support div{flex:1}
 .support small{display:block;color:var(--label-2);font-size:13px;margin-top:2px}
@@ -293,6 +297,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 
 <main>
 <div class="card due" id="dueBanner" hidden role="alert"></div>
+<div class="livebar" id="liveBar" hidden role="status"><span>⌚</span><div><b id="liveName"></b><small id="liveState"></small></div><strong id="liveReps"></strong><em id="liveHr"></em></div>
 <!-- HOME -->
 <section id="home" data-tab>
   <div class="hero">
@@ -463,6 +468,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
       <button class="go" id="tStart">Start</button>
       <button id="tEnd" disabled>End</button>
     </div>
+    <button id="tWatch" class="watchgo" hidden>⌚ Start on watch</button>
     <label class="check handsfree"><span>Hands-free<br><small>Save each set and start the next after rest</small></span><input type="checkbox" class="switch" id="handsFree"></label>
     <details class="settings"><summary>Rep counter tuning</summary>
       <p class="muted" id="calibNote" style="font-size:13.5px;margin:10px 0 0"></p>
