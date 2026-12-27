@@ -47,6 +47,19 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.datas
 addEventListener('hashchange', () => go(location.hash.slice(1)))
 
 // ---------- exercise details ----------
+// Start and end photos (Free Exercise DB, public domain) looped like a GIF. Tap to pause.
+// With reduced motion the two positions sit side by side instead.
+function demo(r, small = false) {
+  const id = r.image || lookup(r.name)?.image
+  if (!id) return null
+  const src = n => `web/img/${encodeURIComponent(id)}/${n}.webp`
+  const box = el('figure', {className: 'demo' + (small ? ' small' : ''), title: 'Tap to pause'})
+  box.append(el('img', {src: src(0), alt: `${r.name}: start position`, loading: 'lazy', decoding: 'async'}),
+    el('img', {src: src(1), alt: `${r.name}: end position`, loading: 'lazy', decoding: 'async'}),
+    el('figcaption', {}, el('span', {textContent: 'Start'}), el('span', {textContent: 'End'})))
+  box.onclick = () => box.classList.toggle('paused')
+  return box
+}
 const profileLabel = p => p === 'manual' ? 'Count manually' : 'Sensor counting'
 function exerciseCard(hit, note) {
   const r = details(hit)
@@ -57,6 +70,7 @@ function exerciseCard(hit, note) {
   for (const t of [r.equipment, r.level, ...(r.primaryMuscles || []), profileLabel(r.profile)].filter(Boolean))
     pills.append(el('span', {className: 'tag', textContent: t}))
   box.append(pills)
+  const d0 = demo(r); if (d0) box.append(d0)
   if (r.primaryMuscles?.length) {
     const prim = r.primaryMuscles, sec = r.secondaryMuscles || []
     box.append(bodyMap({compact: true, label: 'Muscles worked: ' + [...prim, ...sec].join(', '),
@@ -311,6 +325,7 @@ function setCurrent(r) {
   $('tName').textContent = current.name
   $('tMeta').replaceChildren(...metaTags(current).map(([t, cls]) => el('span', {className: 'tag ' + (cls || ''), textContent: t})))
   $('tCue').textContent = current.cue || ''
+  $('tDemo').replaceChildren(...[demo(current, true)].filter(Boolean))
   th.value = current.threshold ?? 0.25; cd.value = current.cooldown ?? 0.9
   syncSliders()
   $('strapTip').textContent = (TIPS[current.profile] || TIPS.mixed) + ' A phone lying on the bench or loose in a pocket can\'t count reps.'
@@ -339,7 +354,7 @@ function setMode(m) {
   $('tapPad').textContent = running ? 'Tap for each rep' : 'Start the set, then tap here for each rep'
   $('wave').hidden = m === 'tap'
   $('strap').hidden = m === 'tap' || running
-  $('scopeAxis').textContent = m === 'tap' ? 'manual input' : 'g · smoothed'
+  $('scopeAxis').textContent = m === 'tap' ? 'Tap' : 'Live'
   if (m !== 'tap') requestAnimationFrame(() => { sizeCanvas($('wave')); drawWave() })
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
@@ -429,7 +444,7 @@ async function start() {
   }
   cancelAutosave()
   counter = new Counter(+th.value, +cd.value)
-  running = true; gotMotion = false; wave = []; peaks = []
+  running = true; gotMotion = false; wave = []; peaks = []; $('tDemo').hidden = running
   // In sensor mode give the person time to strap the phone on before counting starts.
   armed = mode !== 'sensor'
   started = Date.now() + (armed ? 0 : COUNTDOWN * 1000); lastRep = started
@@ -459,7 +474,7 @@ async function start() {
 }
 function end() {
   if (!running) return
-  running = false; armed = false; clearInterval(tick)
+  running = false; armed = false; clearInterval(tick); $('tDemo').hidden = running
   say(counter.reps ? `Set done. ${counter.reps} reps` : 'Set done')
   // Keep the screen awake between sets of a hands-free session.
   if (!(prefs.handsFree && prefs.queue.length)) { try { wake?.release() } catch {} }

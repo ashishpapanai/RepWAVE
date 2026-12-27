@@ -31,7 +31,7 @@ All three browser pages share web/theme.css (dark telemetry theme, system fonts 
 
 ## Catalog and limits
 
-Data/strength.json is the strength subset of [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), 584 entries from dist/exercises.json excluding image references. See Data/UNLICENSE. Repwave adds Standing band curl. Source links identify the dataset, not clinical endorsement. Two entries (Iron Cross and Side Jackknife) lack source instructions. Some source equipment labels omit accessories. The catalog has no professional review.
+Data/strength.json is the strength subset of [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), 584 entries from dist/exercises.json. Its start and end photos are resized to web/img/<id>/{0,1}.webp (11 MB, public domain) and looped in the web app like a GIF; they load only when an exercise is opened and are cached for offline use. See Data/UNLICENSE. Repwave adds Standing band curl. Source links identify the dataset, not clinical endorsement. Two entries (Iron Cross and Side Jackknife) lack source instructions. Some source equipment labels omit accessories. The catalog has no professional review.
 
 Run `python3 Data/build.py` from the root to regenerate Apple JSON, the C++ search table, Android assets, compact Zepp rows, web/data.js and Directory.html. Motion patterns and common mistakes are assigned by movement group. Related lifts rank shared muscles and mechanics. A higher difficulty suggestion appears when a similar candidate is available. These are heuristic suggestions, not individual coaching or an automatic progression plan.
 
