@@ -274,6 +274,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 .wsug .keep,.wsug .start{background:var(--tint-soft);color:var(--tint)}
 #hBody .stats b{font-size:20px}
 #hBodyTag.good{background:rgba(52,199,89,.15);color:var(--green)}#hBodyTag.low,#hBodyTag.very{background:rgba(255,149,0,.15);color:var(--orange)}
+.hr{display:block;color:var(--tint);font-size:12px;margin-top:2px}
 .watchgo{width:100%;margin-top:10px;border-radius:999px;background:var(--tint-soft);color:var(--tint)}
 .livebar{position:sticky;top:8px;z-index:6;display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:10px 16px;border-radius:999px;color:#fff;background:linear-gradient(90deg,#FF7A18,#FF2D55 50%,#5B21E6);box-shadow:0 8px 22px rgba(255,45,85,.3)}
 .livebar div{flex:1;min-width:0}.livebar b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.livebar small{color:rgba(255,255,255,.9);font-size:12px}
@@ -574,7 +575,8 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
       <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener" id="stravaUploadPage" style="font-size:15px">Upload it on Strava ↗</a>
     </div>
     <div class="hc" id="hcBox" hidden>
-      <label class="check"><span><b>Connect Health Connect</b><br><small id="hcNote">Saves each workout automatically when you finish, so Strava, Google Fit and others can import it. Reads HRV, resting heart rate, sleep and workouts from other apps, if recorded, to tune recovery and readiness. Read on this phone only.</small></span><input type="checkbox" class="switch" id="hcOn"></label>
+      <label class="check"><span><b>Connect Health Connect</b><br><small id="hcNote">Saves each workout automatically when you finish, so Strava, Google Fit and others can import it. Reads HRV, resting heart rate, sleep and workouts from other apps, if recorded, to tune recovery and readiness, and heart rate from a Fitbit or other watch to show average and peak for each set. Read on this phone only.</small></span><input type="checkbox" class="switch" id="hcOn"></label>
+      <button class="ghost" id="hcHeart" hidden>Allow heart rate for each set ›</button>
     </div>
     <div class="strava">
       <div class="row spread"><b>Strava</b><span class="tag" id="stravaState">Not connected</span></div>

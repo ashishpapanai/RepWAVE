@@ -5,6 +5,7 @@ import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
 import {days, summary, tcx, deliver, shareText} from './share.js'
 import {readiness as heartReadiness, advice as heartAdvice, sleep as sleepReadiness, outsideSets, ACTIVITY_NAME} from './hrv.js'
+import * as setHr from './sethr.js'
 import {drawCard, stats as dayStats, duration as fmtDuration} from './card.js'
 import {makeStrava} from './strava.js'
 import {shortlist, planPrompt, planGrammar, parsePlan, slots, swapOptions, swapPrompt, swapGrammar, parseSwap} from './ai-plan.js'
@@ -441,6 +442,7 @@ $('shuffle').onclick = () => { seed = (Date.now() & 0xffff) + 7; plan() }
 const lookup = name => rows.find(r => r.name === name)
 let current = prefs.current && lookup(prefs.current) || null
 let mode = prefs.mode
+let setTimes = null
 let counter = null, running = false, armed = false, rawMode = false, started = 0, lastRep = 0, tick = null, wake = null, gotMotion = false, wave = []
 const COUNTDOWN = 3, IDLE_END = 8, AUTOSAVE = 5
 let motionGranted = false, autosaveTimer = null
@@ -624,6 +626,7 @@ async function start() {
 function end() {
   if (!running) return
   running = false; armed = false; clearInterval(tick); $('tDemo').hidden = running
+  setTimes = {start: new Date(Math.min(started, Date.now())).toISOString(), end: new Date().toISOString()}
   lastRec = mode === 'sensor' && rec.length ? {name: current.name, samples: rec, raw: rawMode, counted: counter.reps} : null; rec = []
   say(counter.reps ? `Set done. ${counter.reps} reps` : 'Set done')
   // Keep the screen awake between sets of a hands-free session.
@@ -666,7 +669,7 @@ $('rSave').onclick = () => {
   if (!(reps >= 1)) return toast('Enter the number of reps')
   if (Number.isNaN(kg)) return toast('Weight must be 0 kg or more')
   if (Number.isNaN(rpe) || (rpe != null && rpe * 2 % 1)) return toast('RPE is 1–10 in half steps')
-  sets.push({timestamp: new Date().toISOString(), exercise: current.name, reps, weight_kg: kg, rpe})
+  sets.push({timestamp: new Date().toISOString(), exercise: current.name, reps, weight_kg: kg, rpe, ...(setTimes || {})}); setTimes = null
   saveSets()
   learnCounter(reps)
   $('review').hidden = true; $('tCount').textContent = '0'; $('tStatus').textContent = 'Saved'
@@ -744,7 +747,7 @@ function renderLog() {
     .map(([k, v]) => el('div', {}, el('small', {textContent: k}), el('b', {textContent: v}))))
   const body = $('history')
   body.replaceChildren(...sets.map((s, i) => [s, i]).reverse().slice(0, 200).map(([s, i]) => el('tr', {},
-    el('td', {textContent: fmtDate(s.timestamp)}), el('td', {textContent: s.exercise}), el('td', {className: 'num', textContent: s.reps}),
+    el('td', {textContent: fmtDate(s.timestamp)}), el('td', {}, s.exercise, ...(s.hr_avg ? [el('small', {className: 'hr', textContent: `♥ ${s.hr_avg} · peak ${s.hr_max}`, title: `Average ${s.hr_avg} bpm, peak ${s.hr_max} bpm`})] : [])), el('td', {className: 'num', textContent: s.reps}),
     el('td', {className: 'num', textContent: s.weight_kg ?? '–'}), el('td', {className: 'num', textContent: s.rpe ?? '–'}),
     el('td', {}, el('button', {className: 'ghost danger', textContent: 'Delete', 'aria-label': 'Delete set', onclick: () => {
       if (confirm(`Delete ${s.exercise}, ${s.reps} reps?`)) { sets.splice(i, 1); saveSets(); renderLog() }
@@ -891,7 +894,7 @@ $('mAdd').onclick = () => {
   if (!name) return toast('Enter an exercise')
   if (!(reps >= 1)) return toast('Enter the number of reps')
   if (Number.isNaN(kg) || Number.isNaN(rpe) || (rpe != null && rpe * 2 % 1)) return toast('Check weight and RPE (1–10 in half steps)')
-  sets.push({timestamp: new Date().toISOString(), exercise: name, reps, weight_kg: kg, rpe})
+  sets.push({timestamp: new Date().toISOString(), exercise: name, reps, weight_kg: kg, rpe, manual: true})
   saveSets(); renderLog(); $('mReps').value = ''; toast('Set added')
 }
 
@@ -1130,6 +1133,21 @@ async function loadVitals() {
     vitals = {hrv: v.hrv || [], rhr: v.rhr || [], sleep: v.sleep || [], workouts: v.workouts || []}
     if (location.hash.slice(1).startsWith('home') || !location.hash) renderHome()
   } catch {}
+  setHeartRates()
+}
+// Average and peak heart rate for recent sets, from a Fitbit or other watch that writes to Health Connect.
+async function setHeartRates() {
+  if (!HC?.readHeartRate) return
+  const want = setHr.wanted(sets, Date.now() - 7 * 86400e3)
+  if (!want.length) return
+  let filled = 0
+  for (const r of setHr.ranges(want)) {
+    try {
+      const {samples = []} = await HC.readHeartRate({start: new Date(r.start).toISOString(), end: new Date(r.end).toISOString()})
+      filled += setHr.apply(sets, want.filter(w => w.start >= r.start && w.end <= r.end), samples)
+    } catch {}
+  }
+  if (filled) { saveSets(); if (!$('log').hidden) renderLog() }
 }
 async function renderHealth() {
   if (!HC) return
@@ -1141,9 +1159,14 @@ async function renderHealth() {
     if (prefs.hc && !a.granted) prefs.hc = false
     $('hcOn').checked = !!prefs.hc
     if (prefs.hc && a.vitals) loadVitals()
+    // Connected before heart rate was read: offer to allow it (Health Connect asks; nothing is automatic).
+    $('hcHeart').hidden = !(prefs.hc && a.granted && a.heart === false)
   } catch {}
 }
 if (HC) {
+  $('hcHeart').onclick = async () => {
+    try { const r = await HC.requestWrite(); $('hcHeart').hidden = !!r.heart; if (r.heart) { toast('Heart rate allowed'); loadVitals() } } catch (e) { toast(e.message || 'Couldn’t open Health Connect') }
+  }
   $('hcOn').onchange = async () => {
     if (!$('hcOn').checked) { prefs.hc = false; savePrefs(); return }
     try {

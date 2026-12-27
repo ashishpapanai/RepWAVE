@@ -6,6 +6,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -40,7 +41,9 @@ class HealthConnectPlugin : Plugin() {
         HealthPermission.getReadPermission(RestingHeartRateRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class),
     )
+    private val heart = HealthPermission.getReadPermission(HeartRateRecord::class)
 
     /** Health Connect exercise types → the activity names web/hrv.js understands. */
     private fun activity(t: Int): String? = when (t) {
@@ -74,7 +77,7 @@ class HealthConnectPlugin : Plugin() {
         scope.launch {
             try {
                 val have = HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
-                call.resolve(JSObject().put("status", st).put("granted", have.containsAll(write)).put("vitals", have.any { it in read }))
+                call.resolve(JSObject().put("status", st).put("granted", have.containsAll(write)).put("vitals", have.any { it in read }).put("heart", heart in have))
             } catch (e: Exception) { call.reject(e.message ?: "Health Connect error") }
         }
     }
@@ -89,7 +92,7 @@ class HealthConnectPlugin : Plugin() {
     private fun permissionResult(call: PluginCall?, result: ActivityResult) {
         if (call == null) return
         val granted = contract.parseResult(result.resultCode, result.data)
-        call.resolve(JSObject().put("granted", granted.containsAll(write)).put("vitals", granted.any { it in read }))
+        call.resolve(JSObject().put("granted", granted.containsAll(write)).put("vitals", granted.any { it in read }).put("heart", heart in granted))
     }
 
     /** HRV (RMSSD, ms) and resting heart rate (bpm) from the last `days` days: {hrv: [{time, value}], rhr: [...]}. */
@@ -131,6 +134,31 @@ class HealthConnectPlugin : Plugin() {
                 }
                 call.resolve(JSObject().put("hrv", hrv).put("rhr", rhr).put("sleep", sleep).put("workouts", workouts))
             } catch (e: Exception) { call.reject(e.message ?: "Couldn't read from Health Connect") }
+        }
+    }
+
+    /**
+     * Heart-rate samples between start and end from other apps and devices (a Fitbit, Pixel Watch...):
+     * {samples: [{time, bpm}]}. Used to add average and peak heart rate to each set.
+     */
+    @PluginMethod
+    fun readHeartRate(call: PluginCall) {
+        val start = call.getString("start"); val end = call.getString("end")
+        if (start == null || end == null) { call.reject("start and end are required"); return }
+        scope.launch {
+            try {
+                val client = HealthConnectClient.getOrCreate(context)
+                if (heart !in client.permissionController.getGrantedPermissions()) { call.resolve(JSObject().put("samples", JSArray()).put("allowed", false)); return@launch }
+                val out = JSArray()
+                var token: String? = null
+                do {
+                    val page = client.readRecords(ReadRecordsRequest(HeartRateRecord::class,
+                        TimeRangeFilter.between(Instant.parse(start), Instant.parse(end)), pageSize = 1000, pageToken = token))
+                    page.records.forEach { r -> r.samples.forEach { out.put(JSObject().put("time", it.time.toString()).put("bpm", it.beatsPerMinute)) } }
+                    token = page.pageToken
+                } while (token != null && out.length() < 50000)
+                call.resolve(JSObject().put("samples", out).put("allowed", true))
+            } catch (e: Exception) { call.reject(e.message ?: "Couldn't read heart rate") }
         }
     }
 
