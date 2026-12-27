@@ -1,0 +1,170 @@
+import SwiftUI
+
+/// Muscle recovery estimated from the local log. Same heuristic as web/recovery.js: each set adds
+/// fatigue to its primary muscles (secondary get half), scaled by RPE, fading over 48–72 hours.
+enum Recovery {
+    static let ready = 80
+    static let major = ["chest", "lats", "middle back", "shoulders", "quadriceps", "hamstrings", "glutes", "biceps", "triceps", "abdominals"]
+    private static let window: [String: Double] = ["quadriceps": 72, "hamstrings": 72, "glutes": 72, "lower back": 72, "chest": 60, "lats": 60, "middle back": 60]
+
+    static func percent(_ entries: [Entry], now: Date = .now) -> [String: Int] {
+        var fatigue: [String: Double] = [:]
+        for e in entries {
+            let hours = now.timeIntervalSince(e.timestamp) / 3600
+            guard hours >= 0, hours < 168, let lift = Lift.lookup(e.exercise) else { continue }
+            let load = min(1, max(0.4, (e.rpe - 4) / 5))
+            let add = { (m: String, k: Double) in fatigue[m, default: 0] += k * load * max(0, 1 - hours / (window[m] ?? 48)) }
+            lift.primaryMuscles.forEach { add($0, 1) }
+            lift.secondaryMuscles.forEach { add($0, 0.5) }
+        }
+        return fatigue.mapValues { Int((100 * (1 - min(1, $0 / 4))).rounded()) }
+    }
+    static func recovered(_ entries: [Entry]) -> [String] {
+        let p = percent(entries)
+        return (major + ["traps", "calves"]).filter { (p[$0] ?? 100) >= ready }
+    }
+}
+
+struct HomeScreen: View {
+    @EnvironmentObject private var library: Library
+    let planToday: () -> Void
+    let train: () -> Void
+
+    private var week: [Entry] {
+        let monday = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        return library.entries.filter { $0.timestamp >= monday }
+    }
+    private var readiness: (pct: Int, ready: [String], tired: [String]) {
+        let p = Recovery.percent(library.entries)
+        let values = Recovery.major.map { p[$0] ?? 100 }
+        return (values.reduce(0, +) / values.count,
+                Recovery.major.filter { (p[$0] ?? 100) >= Recovery.ready },
+                Recovery.major.filter { (p[$0] ?? 100) < Recovery.ready })
+    }
+    private var greeting: String {
+        let h = Calendar.current.component(.hour, from: .now)
+        return h < 5 ? "Late session?" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
+    }
+    private func names(_ list: [String]) -> String {
+        list.prefix(3).map(\.capitalized).joined(separator: ", ") + (list.count > 3 ? " +\(list.count - 3)" : "")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                hero
+                if library.entries.isEmpty { intro } else { weekCard }
+            }.padding()
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Repwave").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var hero: some View {
+        let r = readiness, has = !library.entries.isEmpty
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.caption.weight(.semibold)).textCase(.uppercase).opacity(0.85)
+            Text(greeting).font(.largeTitle.bold())
+            if has {
+                HStack(spacing: 16) {
+                    ZStack {
+                        Circle().stroke(.white.opacity(0.25), lineWidth: 9)
+                        Circle().trim(from: 0, to: Double(r.pct) / 100).stroke(.white, style: StrokeStyle(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(-90))
+                        VStack(spacing: 0) {
+                            Text("\(r.pct)").font(.system(.title, design: .rounded).bold())
+                            Text("READY").font(.system(size: 9, weight: .bold)).opacity(0.85)
+                        }
+                    }.frame(width: 84, height: 84)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(r.tired.isEmpty ? "Fully charged" : r.pct >= 65 ? "Ready to train" : "Take it easy").font(.headline)
+                        Text(r.ready.isEmpty ? "Most muscles are still recovering" : "Ready: " + names(r.ready)).font(.subheadline)
+                        if !r.tired.isEmpty { Text("Recovering: " + names(r.tired)).font(.subheadline).opacity(0.8) }
+                    }
+                }
+            } else {
+                Text("Your strength coach that counts reps on your Apple Watch, plans sessions from 585 exercises and keeps everything on your devices.")
+                    .font(.callout).opacity(0.95)
+            }
+            HStack {
+                Button(has ? (r.ready.isEmpty ? "Plan a light session" : "Plan today's session") : "Plan my first session", action: planToday)
+                    .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(Color(red: 0.76, green: 0.09, blue: 0.25)).bold()
+                Button("Exercises", action: train).buttonStyle(.bordered).tint(.white)
+            }.controlSize(.large)
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ZStack(alignment: .topTrailing) {
+                LinearGradient(colors: [Color(red: 1, green: 0.48, blue: 0.09), Color(red: 1, green: 0.18, blue: 0.33), Color(red: 0.36, green: 0.13, blue: 0.9)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                ForEach([140.0, 240, 340], id: \.self) { d in
+                    Circle().stroke(.white.opacity(0.1), lineWidth: 2).frame(width: d * 2, height: d * 2).offset(x: d - 40, y: 40 - d)
+                }
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private var weekCard: some View {
+        let cal = Calendar.current
+        let monday = cal.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }
+        let trained = Set(library.entries.map { cal.startOfDay(for: $0.timestamp) })
+        let kg = week.reduce(0) { $0 + $1.weight_kg * Double($1.reps) }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("This week").font(.title3.bold())
+                Spacer()
+                Text("\(days.filter { trained.contains(cal.startOfDay(for: $0)) }.count) of 7 days").font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack {
+                ForEach(days, id: \.self) { d in
+                    let on = trained.contains(cal.startOfDay(for: d)), today = cal.isDateInToday(d)
+                    VStack(spacing: 6) {
+                        Text(d.formatted(.dateTime.weekday(.narrow))).font(.caption).foregroundStyle(.secondary)
+                        Text("\(cal.component(.day, from: d))").font(.system(.subheadline, design: .rounded).weight(.semibold))
+                            .frame(width: 32, height: 32)
+                            .background(on ? AnyShapeStyle(LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Circle())
+                            .foregroundStyle(on ? .white : .secondary)
+                            .overlay(Circle().stroke(today ? Color.accentColor : .clear, lineWidth: 2))
+                    }.frame(maxWidth: .infinity)
+                }
+            }
+            HStack(spacing: 10) {
+                stat("\(week.count)", "sets")
+                stat("\(week.reduce(0) { $0 + $1.reps })", "reps")
+                stat(kg >= 10000 ? String(format: "%.1fk", kg / 1000) : "\(Int(kg))", "kg lifted")
+            }
+            if let last = library.entries.first {
+                Text("Last set: \(last.exercise), \(last.reps) reps · \(last.timestamp.formatted(.relative(presentation: .named)))")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding(18).background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.system(.title2, design: .rounded).bold())
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var intro: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("How it works").font(.title3.bold())
+            feature("waveform.path.ecg", "Counts your reps", "Start a set on your Apple Watch. It counts each rep from wrist motion and buzzes when you're done.")
+            feature("sparkles", "Plans for you", "Pick muscles for a smart plan from the catalog, or describe your session and let AI build it.")
+            feature("arrow.triangle.2.circlepath", "Knows your recovery", "Tracks which muscles are still recovering, so you train what's ready.")
+            feature("lock.fill", "Private by design", "No account. Your workouts stay on your iPhone and watch.")
+        }
+        .padding(18).background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+    private func feature(_ icon: String, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon).font(.title3).foregroundStyle(.pink).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) { Text(title).bold(); Text(text).font(.subheadline).foregroundStyle(.secondary) }
+        }
+    }
+}

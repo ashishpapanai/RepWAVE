@@ -17,6 +17,16 @@ struct CoachScreen: View {
     @State private var key = ""
     @State private var refresh = 0
     @State private var swapping: Planner.Item?
+    @AppStorage("coachMode") private var mode = "smart"
+    @AppStorage("coachMuscles") private var musclesRaw = "chest,shoulders,triceps"
+    @AppStorage("coachSets") private var setsPer = 3
+    @State private var notes: [String] = []
+    @FocusState private var typing: Bool
+    /// Set by Home's "Plan today's session": build a smart plan from recovered muscles on appear.
+    @Binding var autoPlan: [String]?
+
+    init(autoPlan: Binding<[String]?> = .constant(nil)) { _autoPlan = autoPlan }
+    private var muscles: [String] { musclesRaw.split(separator: ",").map(String.init) }
 
     private var engine: Engine { Engine(rawValue: engineRaw).flatMap { Engine.usable.contains($0) ? $0 : nil } ?? .standard }
     private var gear: Set<String> { Set(gearRaw.split(separator: ",").map(String.init)) }
@@ -30,16 +40,52 @@ struct CoachScreen: View {
     var body: some View {
         Form {
             Section {
-                Picker("Model", selection: $engineRaw) {
-                    ForEach(Engine.usable) { Text($0.label).tag($0.rawValue) }
-                }
-                engineDetail
-            } header: { Text("AI model") } footer: {
-                Text("Every model chooses only from the 585-exercise catalog, so it can't invent exercises or advice.")
+                Picker("Mode", selection: $mode) {
+                    Text("Smart plan").tag("smart")
+                    Text("AI coach").tag("ai")
+                }.pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            } footer: {
+                Text(mode == "smart" ? "Pick muscles and get a session built from proven catalog exercises. No AI, works instantly."
+                     : "Describe your session and an AI picks exercises, sets and reps. It can only choose from the catalog.")
             }
 
-            Section("Describe your session") {
-                TextField("e.g. upper body, go easy on my shoulders", text: $request, axis: .vertical)
+            if mode == "ai" {
+                Section("AI model") {
+                    Picker("Model", selection: $engineRaw) {
+                        ForEach(Engine.usable) { Text($0.label).tag($0.rawValue) }
+                    }
+                    engineDetail
+                }
+                Section("Describe your session") {
+                    TextField("e.g. upper body, go easy on my shoulders", text: $request, axis: .vertical)
+                        .focused($typing).submitLabel(.done)
+                        .onChange(of: request) { _, v in if v.hasSuffix("\n") { request.removeLast(); typing = false } }
+                }
+            } else {
+                Section("Focus") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            chip("Recovered", on: false) { musclesRaw = Recovery.recovered(library.entries).joined(separator: ",") }
+                            ForEach(Planner.presets, id: \.0) { p in chip(p.0, on: muscles == p.1) { musclesRaw = p.1.joined(separator: ",") } }
+                        }.padding(.vertical, 2)
+                    }
+                    ForEach(Planner.groups, id: \.0) { group in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(group.0).font(.caption).foregroundStyle(.secondary)
+                            FlowRow(group.1.map(\.0)) { m in
+                                chip(group.1.first { $0.0 == m }!.1, on: muscles.contains(m)) {
+                                    var list = muscles
+                                    if let i = list.firstIndex(of: m) { list.remove(at: i) } else { list.append(m) }
+                                    musclesRaw = list.joined(separator: ",")
+                                }
+                            }
+                        }
+                    }
+                    Stepper("Sets per exercise: \(setsPer)", value: $setsPer, in: 2...4)
+                }
+            }
+
+            Section("Session") {
                 Picker("Time", selection: $minutes) { ForEach([20, 30, 45, 60], id: \.self) { Text("\($0) min").tag($0) } }
                 DisclosureGroup("Equipment: \(Planner.gear.filter { $0.values.allSatisfy(gear.contains) }.map(\.label).joined(separator: ", "))") {
                     ForEach(Planner.gear, id: \.label) { g in
@@ -52,8 +98,14 @@ struct CoachScreen: View {
                             }))
                     }
                 }
-                Button(busy ? "Thinking…" : "Build with AI") { Task { await build() } }
-                    .disabled(busy || !ready || gear.isEmpty)
+                if mode == "smart" {
+                    Button("Build my session") { typing = false; smartBuild() }.bold()
+                        .disabled(muscles.isEmpty || gear.isEmpty)
+                } else {
+                    Button(busy ? "Thinking…" : "Build with AI") { typing = false; Task { await build() } }.bold()
+                        .disabled(busy || !ready || gear.isEmpty)
+                }
+                ForEach(notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
                 if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.secondary) }
                 if !error.isEmpty { Text(error).foregroundStyle(.orange) }
             }
@@ -86,7 +138,13 @@ struct CoachScreen: View {
             }
         }
         .navigationTitle("Coach")
-        .toolbar { if !plan.isEmpty { EditButton() } }
+        .scrollDismissesKeyboard(.immediately)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { if !plan.isEmpty { EditButton() } }
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false; hideKeyboard() } }
+        }
+        .onAppear(perform: consumeAutoPlan)
+        .onChange(of: autoPlan) { _, _ in consumeAutoPlan() }
         .sheet(item: $swapping) { item in
             SwapSheet(lift: item.lift, gear: gear, engine: engine, model: model) { new in
                 if let i = plan.firstIndex(where: { $0.id == item.id }) { plan[i].lift = new }
@@ -95,6 +153,31 @@ struct CoachScreen: View {
     }
 
     private var model: String { engine == .claude ? claudeModel : gptModel }
+
+    private func chip(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(label, action: action)
+            .font(.subheadline.weight(on ? .semibold : .regular))
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
+            .foregroundStyle(on ? .white : .primary)
+            .buttonStyle(.plain)
+    }
+
+    private func smartBuild() {
+        error = ""; note = ""
+        let r = Planner.smart(muscles, gear: gear, minutes: minutes, sets: setsPer)
+        plan = r.items; notes = r.notes
+        if r.items.isEmpty { error = "No exercises for those muscles with your equipment." }
+    }
+
+    private func consumeAutoPlan() {
+        guard let list = autoPlan else { return }
+        autoPlan = nil
+        mode = "smart"
+        if list.isEmpty { error = "Everything is still recovering. Rest day?"; return }
+        musclesRaw = list.joined(separator: ",")
+        smartBuild()
+    }
 
     @ViewBuilder private var engineDetail: some View {
         if let tier = engine.tier {
@@ -128,7 +211,7 @@ struct CoachScreen: View {
     }
 
     @MainActor private func build() async {
-        busy = true; error = ""; note = ""
+        busy = true; error = ""; note = ""; notes = []
         defer { busy = false }
         let started = Date()
         let size = engine.tier?.pool ?? (engine == .apple ? 30 : 48)
@@ -170,7 +253,7 @@ struct SwapSheet: View {
         NavigationStack {
             List {
                 Section {
-                    TextField("Why? e.g. shoulder hurts, no bench", text: $reason)
+                    TextField("Why? e.g. shoulder hurts, no bench", text: $reason).submitLabel(.done)
                     Button(busy ? "Thinking…" : "Ask AI") { Task { await ask() } }.disabled(busy || options.isEmpty)
                     if !error.isEmpty { Text(error).foregroundStyle(.orange) }
                 } footer: { Text("Or pick any option below. Same main muscle, your equipment first.") }
@@ -190,7 +273,11 @@ struct SwapSheet: View {
                 }
             }
             .navigationTitle("Swap exercise").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .scrollDismissesKeyboard(.immediately)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } }
+            }
         }
     }
 
@@ -220,4 +307,37 @@ struct SwapSheet: View {
 
 extension Planner.Item: Hashable {
     func hash(into h: inout Hasher) { h.combine(id) }
+}
+
+/// Wrapping row of chips.
+struct FlowRow<Content: View>: View {
+    let items: [String]
+    let content: (String) -> Content
+    init(_ items: [String], @ViewBuilder content: @escaping (String) -> Content) { self.items = items; self.content = content }
+    var body: some View {
+        FlowLayout(spacing: 8) { ForEach(items, id: \.self) { content($0) } }
+    }
+}
+
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > width, x > 0 { x = 0; y += row + spacing; row = 0 }
+            x += s.width + spacing; row = max(row, s.height)
+        }
+        return CGSize(width: width, height: y + row)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > bounds.maxX, x > bounds.minX { x = bounds.minX; y += row + spacing; row = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing; row = max(row, s.height)
+        }
+    }
 }

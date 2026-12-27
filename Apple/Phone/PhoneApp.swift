@@ -3,17 +3,25 @@ import SwiftUI
 @main
 struct RepwavePhone: App {
     @StateObject private var library = Library()
+    @State private var tab = "home"
+    @State private var autoPlan: [String]?
     var body: some Scene {
         WindowGroup {
-            TabView {
-                NavigationStack { CoachScreen() }
-                    .tabItem { Label("Coach", systemImage: "sparkles") }
+            TabView(selection: $tab) {
+                NavigationStack {
+                    HomeScreen(planToday: { autoPlan = Recovery.recovered(library.entries); tab = "coach" }, train: { tab = "exercises" })
+                }.tabItem { Label("Home", systemImage: "house.fill") }.tag("home")
+                NavigationStack { CoachScreen(autoPlan: $autoPlan) }
+                    .tabItem { Label("Coach", systemImage: "sparkles") }.tag("coach")
                 NavigationStack { Creator() }
-                    .tabItem { Label("Exercises", systemImage: "dumbbell") }
-                NavigationStack { CatalogScreen() }.tabItem { Label("Catalog", systemImage: "books.vertical") }
+                    .tabItem { Label("Exercises", systemImage: "dumbbell") }.tag("exercises")
+                NavigationStack { CatalogScreen() }.tabItem { Label("Catalog", systemImage: "books.vertical") }.tag("catalog")
                 NavigationStack { History() }
-                    .tabItem { Label("Log", systemImage: "clock") }
-            }.environmentObject(library)
+                    .tabItem { Label("Log", systemImage: "clock") }.tag("log")
+            }
+            .tint(Color(red: 1, green: 0.18, blue: 0.33))
+            .scrollDismissesKeyboard(.immediately)
+            .environmentObject(library)
         }
     }
 }
@@ -139,6 +147,7 @@ struct Creator: View {
                 }
             }
         }.disabled(busy).navigationTitle("Exercises")
+        .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { hideKeyboard() } } }
     }
 
     @MainActor private func draft() async {
@@ -184,4 +193,8 @@ struct History: View {
             } catch { self.error = error.localizedDescription; exportURL = nil }
         }
     }
+}
+
+@MainActor func hideKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }

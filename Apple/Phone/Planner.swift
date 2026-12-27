@@ -114,6 +114,42 @@ enum Planner {
         return Array(out.prefix(3))
     }
 
+
+    // MARK: Smart plan (no AI): best catalog exercise per chosen muscle. Mirrors plan() in web/app.js.
+    static let groups: [(String, [(String, String)])] = [
+        ("Push", [("chest", "Chest"), ("shoulders", "Shoulders"), ("triceps", "Triceps")]),
+        ("Pull", [("lats", "Lats"), ("middle back", "Middle back"), ("traps", "Traps"), ("biceps", "Biceps"), ("forearms", "Forearms")]),
+        ("Legs", [("quadriceps", "Quads"), ("hamstrings", "Hamstrings"), ("glutes", "Glutes"), ("calves", "Calves"), ("adductors", "Adductors"), ("abductors", "Abductors")]),
+        ("Core", [("abdominals", "Abs"), ("lower back", "Lower back")])]
+    static let order = groups.flatMap { $0.1.map(\.0) }
+    static let presets: [(String, [String])] = [
+        ("Full body", ["quadriceps", "chest", "lats", "shoulders", "hamstrings", "middle back", "biceps", "triceps"]),
+        ("Upper", ["chest", "lats", "shoulders", "middle back", "biceps", "triceps"]),
+        ("Lower", ["quadriceps", "hamstrings", "glutes", "calves", "adductors"]),
+        ("Push", ["chest", "shoulders", "triceps"]), ("Pull", ["lats", "middle back", "biceps", "traps", "forearms"]),
+        ("Arms", ["biceps", "triceps", "forearms"]), ("Core", ["abdominals", "lower back"])]
+
+    static func smart(_ muscles: [String], gear: Set<String>, minutes: Int, sets: Int) -> (items: [Item], notes: [String]) {
+        let n = slots(minutes)
+        let isPreset = presets.contains { $0.1 == muscles }
+        let ordered = isPreset ? muscles : muscles.sorted { (order.firstIndex(of: $0) ?? 99) < (order.firstIndex(of: $1) ?? 99) }
+        guard !ordered.isEmpty else { return ([], []) }
+        var chosen: [Lift] = [], missing: [String] = []
+        for i in 0..<n {
+            let m = ordered[i % ordered.count]
+            let best = Lift.all.filter { $0.primaryMuscles.first == m && gear.contains($0.equipment) && $0.level != "expert" && !chosen.map(\.name).contains($0.name) }
+                .map { l in (Double(l.profile != "manual" ? 2 : 0) + (l.level == "beginner" ? 1 : 0)
+                             + 0.6 * Double(l.secondaryMuscles.filter(muscles.contains).count) + Double.random(in: 0..<2.5), l) }
+                .max { $0.0 < $1.0 }?.1
+            if let best { chosen.append(best) } else if !missing.contains(m) { missing.append(m) }
+        }
+        var notes: [String] = []
+        if !missing.isEmpty { notes.append("No \(missing.joined(separator: ", ")) exercise with your equipment.") }
+        if ordered.count > n { notes.append("\(n) exercises fit in \(minutes) min, so \(ordered.dropFirst(n).joined(separator: ", ")) left out. Choose more time to include them.") }
+        return (chosen.map { l in Item(lift: l, sets: sets, reps: compound(l) ? 8 : 12) }, notes)
+    }
+    private static func compound(_ l: Lift) -> Bool { !l.secondaryMuscles.isEmpty && ["barbell", "dumbbell", "body only", "kettlebells", "machine"].contains(l.equipment) && l.secondaryMuscles.count >= 2 }
+
     static let synonyms: [String: [String]] = [
         "chest": ["pec", "push"], "shoulders": ["delt", "shoulder", "push", "upper"], "triceps": ["tricep", "push", "arm", "upper"],
         "biceps": ["bicep", "curl", "pull", "arm", "upper"], "lats": ["lat", "back", "pull", "upper"], "middle back": ["back", "row", "pull", "upper"],
