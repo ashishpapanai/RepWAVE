@@ -5,7 +5,7 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     page=browser.new_page()
     page.on('pageerror',lambda e: print(e))
-    page.route('http://localhost/**',lambda route:route.fulfill(path='index.html',content_type='text/html'))
+    page.route('http://localhost/**',lambda route:route.fulfill(path='simulator.html',content_type='text/html'))
     page.goto('http://localhost/')
     for i in range(6):
         page.select_option('#exercise',index=i)

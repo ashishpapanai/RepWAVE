@@ -1,111 +1,399 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Repwave · Motion simulator</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Repwave</title>
+<meta name="description" content="Count reps with your phone, find exercises with an on-device AI, and log workouts. Runs in your browser, no account.">
+<meta name="theme-color" content="#080C12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="web/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="web/icon.svg">
+<link rel="stylesheet" href="web/theme.css">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f5f1;color:#262330;font:14px Arial,sans-serif}main,header{width:min(1160px,93%);margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}header{height:80px;border-bottom:1px solid #dedcd6}strong{font-size:23px;letter-spacing:-1px;display:flex;align-items:center;gap:10px}small,.muted{color:#736f7b}h1{font-size:clamp(29px,4vw,42px);letter-spacing:-1.7px;margin:0}h2{font-size:19px;letter-spacing:-.6px;margin:0}button,input,select{font:inherit;color:inherit}button,select,input[type=number]{border:1px solid #dddbe1;border-radius:10px;padding:11px 14px;background:white}button{font-weight:bold;cursor:pointer}button:hover{filter:brightness(.94)}button:disabled{opacity:.5;cursor:default}.title{margin:35px 0 23px}.grid{display:grid;grid-template-columns:2.35fr 1fr;gap:20px}section,aside,article{background:white;border:1px solid #e4e1dd;border-radius:21px;padding:25px;min-width:0}section{background:#242036;color:white;border:none;display:flex;flex-direction:column;justify-content:space-between}.tag{border-radius:20px;background:#39334d;padding:7px 12px;color:#d9cef9;font-size:12px}.stats{display:flex;margin:24px 0;gap:10%;color:#c1bcd0;font-size:13px}.stats b{display:block;color:white;font-size:34px;margin-top:5px;letter-spacing:-1px}.stats div:first-child b{color:#e0fa83}canvas{width:100%;height:230px;display:block}.legend{display:flex;gap:18px;font-size:12px;color:#dad6e6;flex-wrap:wrap;margin:15px 0}.legend span:before{content:'';display:inline-block;background:var(--c);height:3px;width:15px;vertical-align:middle;margin-right:6px}.legend span:last-child:before{height:8px;width:8px;border-radius:50%}section button{background:#e0fa83;border:none;color:#242036;min-width:104px}input[type=range]{accent-color:#7952dc;width:100%;margin:12px 0 0;cursor:pointer}section input[type=range]{accent-color:#d2bcff;margin:0;min-width:0}aside label{display:block;margin:21px 0 0;font-weight:600}select,input[type=number]{width:100%;margin-top:9px}output{float:right;color:#744cd2}aside button{border:none;color:#744cd2;padding:4px}hr{border:none;border-top:1px solid #eceaf0;margin:23px 0 0}article{margin:20px 0 50px}form{display:flex;align-items:end;gap:14px;margin:18px 0}form label{flex:1;min-width:0}form label:first-child{flex:2}form button{background:#7146d6;color:white;border-color:transparent}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:13px;border-top:1px solid #eee}th{color:#756f80;font-size:12px}td button{padding:4px 8px}#time{white-space:nowrap;font:12px monospace} @media(max-width:850px){.grid{grid-template-columns:1fr}form{display:grid;grid-template-columns:1fr 1fr}form label:first-child{grid-column:span 2}section,aside,article{padding:17px}.stats{justify-content:space-between;gap:4px}.stats b{font-size:25px}.title{flex-wrap:wrap}canvas{height:195px}.legend{gap:9px}header{height:65px}}
+body{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+.topbar,main{width:min(1040px,100%);margin:auto;padding-left:16px;padding-right:16px}
+.card{margin:14px 0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spread{justify-content:space-between}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:720px){.grid2{grid-template-columns:1fr}}
+label{display:block}
+label>input,label>select{display:block;width:100%;margin-top:6px;font-weight:400;color:var(--ink)}
+.ask{display:flex;gap:8px}
+.ask input{flex:1}
+.result{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.result h2{font-size:20px}
+.bar{height:4px;border-radius:2px;background:var(--raised);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);width:0}
+.warn{color:var(--crimson)}
+.muscles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px}
+.muscles fieldset{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10px;margin:0;min-width:0}
+.muscles legend{font:10.5px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3);padding:0 4px}
+.muscles .row{gap:6px}
+.muscles button.chip{min-height:34px;padding:5px 11px;font-size:13.5px}
+details summary{cursor:pointer;font-weight:600;color:var(--ink-2)}
+ol{padding-left:20px;margin:6px 0;color:var(--ink-2)}
+ol li{margin-bottom:4px}
+
+/* ---------- active train card ---------- */
+.live{position:relative;background:linear-gradient(180deg,var(--raised),var(--card));border-color:var(--line-strong)}
+.live::before,.live::after{content:"";position:absolute;width:12px;height:12px;pointer-events:none}
+.live::before{top:-1px;left:-1px;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan);border-top-left-radius:var(--radius)}
+.live::after{bottom:-1px;right:-1px;border-bottom:2px solid var(--cyan);border-right:2px solid var(--cyan);border-bottom-right-radius:var(--radius)}
+.live .corner-tr,.live .corner-bl{position:absolute;width:12px;height:12px;pointer-events:none}
+.live .corner-tr{top:-1px;right:-1px;border-top:2px solid var(--cyan);border-right:2px solid var(--cyan);border-top-right-radius:var(--radius)}
+.live .corner-bl{bottom:-1px;left:-1px;border-bottom:2px solid var(--cyan);border-left:2px solid var(--cyan);border-bottom-left-radius:var(--radius)}
+.title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.title-row h2{font-size:22px;margin:2px 0 6px}
+.eyebrow{font:11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3)}
+#tCue{color:var(--ink-2);font-size:14px;margin:8px 0 14px}
+
+.seg{display:inline-flex;background:var(--scope);border:1px solid var(--line-strong);border-radius:999px;padding:3px;gap:2px}
+.seg button{border:none;border-radius:999px;background:transparent;color:var(--ink-2);min-height:36px;padding:6px 14px;font-weight:600}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--volt);color:var(--volt-ink)}
+
+.strap{display:flex;gap:14px;align-items:center;background:var(--scope);border:1px solid var(--line);border-left:2px solid var(--volt);border-radius:12px;padding:12px 14px;margin:14px 0}
+.strap svg{width:132px;flex:none}
+.strap b{color:var(--volt);font-size:14px}
+.strap p{color:var(--ink-2);font-size:13.5px;margin:4px 0 8px}
+.check{display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink-2);font-size:13px}
+.check input{width:auto;margin:0}
+@media(max-width:420px){.strap{align-items:flex-start}.strap svg{width:84px;margin-top:4px}}
+
+.split{display:grid;grid-template-columns:minmax(210px,260px) 1fr;gap:16px;align-items:stretch}
+@media(max-width:720px){
+  .live{display:flex;flex-direction:column}
+  .split{display:contents}
+  .gauge-block{order:1;margin-top:12px}
+  .actions{order:2}
+  .scope{order:3;margin-top:14px}
+  .settings{order:4}
+  .gauge{max-width:184px}
+  #train h1{font-size:22px;margin-top:16px}
+}
+.gauge{position:relative;aspect-ratio:1;max-width:240px;width:100%;margin:auto;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 50%,var(--scope) 58%,transparent 59%),conic-gradient(var(--line-strong) 0 100%);
+  box-shadow:inset 0 0 0 1px var(--line)}
+.gauge::after{content:"";position:absolute;inset:7%;border-radius:50%;border:1px dashed var(--line-strong)}
+.gauge.pulse{animation:pulse .5s ease-out}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(212,255,0,.55),inset 0 0 0 2px var(--volt)}100%{box-shadow:0 0 0 22px rgba(212,255,0,0),inset 0 0 0 1px var(--line)}}
+.gauge-inner{text-align:center;z-index:1}
+.big{font:700 clamp(68px,18vw,92px)/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.04em;color:var(--volt);text-shadow:0 0 24px rgba(212,255,0,.25)}
+.gauge small{font:11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+.readout{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font:12px var(--mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.readout #tTimer{color:var(--ink)}
+.scope{background:var(--scope);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-height:200px}
+.scope-head{display:flex;justify-content:space-between;padding:8px 12px;font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line)}
+.scope-head b{color:var(--cyan);font-weight:500}
+.scope-head b::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 6px var(--cyan);margin-right:6px;vertical-align:1px}
+canvas#wave{width:100%;flex:1;min-height:150px;display:block}
+.scope-foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;padding:7px 12px;font:10.5px var(--mono);letter-spacing:.07em;color:var(--ink-3);border-top:1px solid var(--line)}
+.scope-foot .thr{color:var(--crimson)}
+.tap{width:100%;flex:1;min-height:180px;font-size:20px;border-radius:12px;background:var(--scope);color:var(--ink);border:1px dashed var(--line-strong)}
+.tap:active{background:var(--volt-soft);border-color:var(--volt)}
+
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.actions button{min-height:56px;font-size:16px;border-radius:14px}
+#tEnd:not(:disabled){border-color:var(--crimson);color:var(--crimson)}
+#tEnd:not(:disabled):hover{background:var(--crimson-soft)}
+.settings{margin-top:14px}
+.handsfree{margin-top:12px}
+@media(max-width:720px){.handsfree{order:2}}
+
+.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.fields input{font-family:var(--mono)}
+.timer{font:700 64px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--cyan);text-shadow:0 0 20px var(--cyan-glow);margin:6px 0 12px}
+
+ul.plain{list-style:none;padding:0;margin:0}
+ul.plain li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 10px 12px 14px;border-top:1px solid var(--line);position:relative}
+ul.plain li:first-child{border-top:none}
+.queue li.current{background:linear-gradient(90deg,var(--volt-soft),transparent 60%);border-radius:10px}
+.queue li.current::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--volt)}
+.queue .prog{font:12px var(--mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.queue .dots{display:inline-flex;gap:3px;margin-left:8px;vertical-align:1px}
+.queue .dots i{width:14px;height:4px;border-radius:2px;background:var(--line-strong)}
+.queue .dots i.on{background:var(--volt)}
+.queue .acts{display:flex;gap:2px;flex:none}
+
+.scroll{overflow-x:auto}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.stats small{font:11px var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3)}
+.stats b{display:block;font:700 26px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px}
+.stats div:first-child b{color:var(--volt)}
+@media(max-width:480px){.stats b{font-size:20px}}
+#chart{width:100%;height:150px;display:block}
+.bests b{font-family:var(--mono);color:var(--volt)}
+.recovery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:8px 16px;margin-top:12px}
+.rec small{font-size:11px}
+.rec{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;font-size:14px}
+.rec small{font:12px var(--mono);font-variant-numeric:tabular-nums}
+.rec .meter{grid-column:span 2;height:5px;border-radius:3px;background:var(--raised);overflow:hidden}
+.rec .meter i{display:block;height:100%;border-radius:3px}
+.summary{white-space:pre-wrap;font:13px/1.55 var(--mono);color:var(--ink-2);background:var(--scope);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
+.muscles button.chip.tired::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--crimson);margin-left:6px;vertical-align:1px}
+
+.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(8,12,18,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{position:relative;flex:1;max-width:200px;border:none;border-radius:0;background:none;color:var(--ink-3);font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.tabs button svg{width:22px;height:22px}
+.tabs button:hover{color:var(--ink-2)}
+.tabs button[aria-selected=true]{color:var(--cyan)}
+.tabs button[aria-selected=true]::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:2px;border-radius:0 0 2px 2px;background:var(--cyan);box-shadow:0 0 10px var(--cyan),0 0 2px var(--cyan)}
+[hidden]{display:none!important}
+.due{display:flex;justify-content:space-between;align-items:center;gap:12px;border-color:var(--volt);background:linear-gradient(90deg,var(--volt-soft),var(--card) 70%)}
+.privacy{border-left:2px solid var(--cyan)}
+.privacy ul{margin:8px 0 12px;padding-left:18px;color:var(--ink-2);font-size:14px}
+.privacy li{margin-bottom:4px}
+#reminders li.off b{color:var(--ink-3)}
+.acts{display:flex;gap:2px;flex:none}
+.remform{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-top:10px}
+@media(max-width:560px){.remform{grid-template-columns:1fr 1fr}.remform label:first-child{grid-column:span 2}}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--raised);border:1px solid var(--line-strong);color:var(--ink);padding:10px 16px;border-radius:12px;font-size:14px;z-index:9;max-width:calc(100% - 32px);box-shadow:0 8px 30px rgba(0,0,0,.5)}
 </style>
-<header><strong><svg width="37" height="37" viewBox="0 0 38 38"><rect width="38" height="38" rx="11" fill="#7146d6"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#e0fa83" stroke-width="3" stroke-linejoin="round" fill="none"/></svg>Repwave</strong><span class="muted">● &nbsp; Local only</span></header>
-<main><div class="row title"><h1>Rep simulator</h1><button id="generate">↻ &nbsp; New waveform</button></div>
-<div class="grid"><section><div class="row"><h2>Wrist acceleration</h2><span class="tag">Synthetic · 50 Hz</span></div>
-<div class="stats"><div>Detected reps<b id="count"></b></div><div>Simulated reps<b id="truth"></b></div><div>Dominant axis<b id="axis"></b></div></div>
-<canvas aria-label="Acceleration in g over time with detected peaks"></canvas>
-<div class="legend"><span style="--c:#817897">Raw</span><span style="--c:#c3a6ff">Filtered</span><span style="--c:#f7b68e">Threshold</span><span style="--c:#e0fa83">Detected rep</span></div>
-<div class="row"><button id="play">▶ &nbsp; Replay</button><input aria-label="Playback position" type="range" id="seek" min="0"><span id="time"></span></div></section>
-<aside><div class="row"><h2>Detector settings</h2><button id="reset">Reset</button></div>
-<label>Exercise<select id="exercise"></select></label>
-<div id="controls"></div></aside></div>
-<article><div class="row"><h2>Workout log</h2><button id="csv">↓ &nbsp; Export CSV</button></div>
-<form><label>Exercise<select id="lift"></select></label><label>Reps<input id="reps" required type="number" min="1"></label><label>Weight (kg)<input id="kg" required type="number" min="0" step="any" value="12"></label><label>RPE<input id="effort" required type="number" min="1" max="10" step=".5" value="8"></label><button>＋ Log set</button></form>
-<div class="scroll"><table><thead><tr><th>Date & time<th>Exercise<th>Reps<th>Weight (kg)<th>RPE<th></thead><tbody></tbody></table></div></article></main>
-<script>
-function detect(samples,alpha,height,cooldown){
- const channels=[0,1,2].map(j=>samples.map(s=>s[j]))
- const variance=a=>{const mean=a.reduce((s,x)=>s+x,0)/a.length;return a.reduce((s,x)=>s+(x-mean)**2,0)}
- const energy=channels.map(variance),axis=energy.indexOf(Math.max(...energy)),raw=channels[axis]
- let y=0,peak=-1,last=-Infinity
- const filtered=raw.map(x=>y+=alpha*(x-y)),peaks=[]
- filtered.forEach((v,i)=>{
-   if(v>=height && (peak<0||v>filtered[peak]))peak=i
-   if(peak>=0 && v<height*.55){
-     if(peak-last>=cooldown*50){last=peak;peaks.push({index:peak,confirmed:i})}
-     peak=-1
-   }
- })
- return {axis,raw,filtered,peaks}
-}
-function simulate(n,period,noise,axis,seed){
- const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296-.5)
- return Array.from({length:Math.round(n*period*50)+1},(_,i)=>{
- const t=i/(period*50),phase=2*Math.PI*(t+.035*Math.sin(t*3))
- const motion=(.72+.12*Math.sin(Math.floor(t)*4+seedOffset))*(Math.sin(phase)-.22*Math.sin(2*phase))
- return [0,1,2].map(j=>motion*(j===axis?1:.18)+noise*(random()+random()))
- })
-}
-var seedOffset=0
-const $=id=>document.getElementById(id)
-const lifts=['Biceps curl','Bench press','Lateral raise','Shoulder press','Goblet squat','Dumbbell row']
-for(const id of ['exercise','lift'])for(const lift of lifts)$(id).add(new Option(lift,lift))
-const settings=[
- ['height','Peak threshold',.05,1,.05,.4,' g'],['alpha','Smoothing',0,95,1,80,'%'],['gap','Cooldown',.1,4,.1,.8,' s'],
- ['cycles','Simulated reps',1,20,1,8,''],['period','Seconds per rep',.6,5,.1,2,' s'],['noise','Sensor noise',0,.6,.01,.14,' g']]
-for(const [id,name,min,max,step,v] of settings)$('controls').insertAdjacentHTML('beforeend', (id==='cycles'?'<hr>':'')+'<label><output id="'+id+'Out"></output>'+name+'<input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'"></label>')
-let data,seed=42,frame,rows=[]
-try{rows=JSON.parse(localStorage.repwave||'[]')}catch{}
-const canvas=document.querySelector('canvas'),seek=$('seek'),value=id=>+$(id).value
-function stopPlayback(){cancelAnimationFrame(frame);frame=null;$('play').textContent=+seek.value===+seek.max?'▶ Replay':'▶ Play'}
-function update(){
- settings.forEach(([id,,,,,,unit])=>$(id+'Out').textContent=$(id).value+unit)
- const samples=simulate(value('cycles'),value('period'),value('noise'),[1,2,0,1,2,0][$('exercise').selectedIndex],seed)
- data=detect(samples,1-value('alpha')/100,value('height'),value('gap'))
- seek.value=seek.max=samples.length-1
- $('truth').textContent=value('cycles');$('axis').textContent='XYZ'[data.axis]
- stopPlayback();draw()
-}
-function draw(){
- const {raw,filtered,peaks}=data,end=+seek.value,total=+seek.max
- const visible=peaks.filter(p=>p.confirmed<=end)
- $('count').textContent=visible.length;$('reps').value=visible.length
- $('time').textContent=(end/50).toFixed(1)+' / '+total/50+'s'
- const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio,c=canvas.getContext('2d')
- canvas.width=w*d;canvas.height=h*d;c.scale(d,d)
- const limit=Math.max(1.15,...raw.map(Math.abs)),X=i=>36+(w-53)*i/total,Y=v=>8+(h-38)*(1-v/limit)/2
- function line(points,color,width=1){c.beginPath();points.forEach(([x,y])=>c.lineTo(x,y));c.strokeStyle=color;c.lineWidth=width;c.stroke()}
- c.font='11px Arial';c.fillStyle='#b4adc9'
- for(let v=-1;v<=1;v+=.5){c.fillText(v+'g',0,Y(v)+4);line([[36,Y(v)],[w-17,Y(v)]],'#49425c')}
- c.textAlign='center'
- const ticks=w<500?4:8
- for(let i=0;i<=ticks;i++){const x=X(total*i/ticks);line([[x,8],[x,h-30]],'#39344d');c.fillText(+(total*i/ticks/50).toFixed(1)+'s',x,h-7)}
- c.setLineDash([5,5]);line([[36,Y(value('height'))],[w-17,Y(value('height'))]],'#f7b68e');c.setLineDash([])
- for(const a of [raw,filtered])line(a.slice(0,end+1).map((v,i)=>[X(i),Y(v)]),a===raw?'#817897':'#c3a6ff',a===raw?1:2.6)
- for(const {index:i} of visible){c.beginPath();c.arc(X(i),Y(filtered[i]),5,0,7);c.fillStyle='#e0fa83';c.fill();c.strokeStyle='#242036';c.lineWidth=1.5;c.stroke()}
-}
-$('controls').oninput=update
-$('exercise').onchange=()=>{$('lift').value=$('exercise').value;$('period').value=[2,2.4,2.8,2.2,3,1.8][$('exercise').selectedIndex];update()}
-$('reset').onclick=()=>{settings.forEach(([id,,,,,v])=>$(id).value=v);$('exercise').selectedIndex=0;seed=42;seedOffset=0;$('exercise').onchange()}
-$('generate').onclick=()=>{seed++;seedOffset=seed;update()}
-seek.oninput=()=>{stopPlayback();draw()}
-$('play').onclick=()=>{
- if(frame)return stopPlayback()
- if(+seek.value===+seek.max)seek.value=0
- const start=performance.now()-seek.value*20
- $('play').textContent='Ⅱ Pause'
- function tick(){seek.value=Math.floor((performance.now()-start)/20);draw();if(+seek.value>=+seek.max)stopPlayback();else frame=requestAnimationFrame(tick)}
- tick()
-}
-function render(){
- const body=document.querySelector('tbody');body.replaceChildren();$('csv').disabled=!rows.length
- if(!rows.length)body.innerHTML='<tr><td colspan="6" class="muted">No sets logged yet. Review the rep count before logging a set.</td></tr>'
- rows.forEach((r,i)=>{
- const tr=body.insertRow()
- for(const v of [new Date(r.timestamp).toLocaleString(),r.exercise,r.reps,r.weight_kg,r.rpe])tr.insertCell().textContent=v
- const b=document.createElement('button');b.textContent='Delete';b.onclick=()=>{if(confirm('Delete this set?'))save(rows.filter((_,j)=>j!==i))};tr.insertCell().append(b)
- })
-}
-function save(next){rows=next;render();try{localStorage.repwave=JSON.stringify(rows)}catch{alert('Storage unavailable. Export CSV before leaving.')}}
-document.querySelector('form').onsubmit=e=>{e.preventDefault();save([{timestamp:new Date().toISOString(),exercise:$('lift').value,reps:value('reps'),weight_kg:value('kg'),rpe:value('effort')},...rows])}
-$('csv').onclick=()=>{
- const fields=['timestamp','exercise','reps','weight_kg','rpe']
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[fields.join(','),...rows.map(r=>fields.map(k=>r[k]).join(','))].join('\r\n')],{type:'text/csv'}));a.download='workout.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
-}
-update();render();window.onresize=()=>{const r=$('reps').value;draw();$('reps').value=r}
-</script></html>
+</head>
+<body>
+<header class="topbar">
+  <div class="row" style="gap:12px">
+    <div class="logo"><svg width="30" height="30" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="10" fill="#151F2E" stroke="#2A3A52"/><path d="M5 20h6l4-11 6 20 5-15 3 6h4" stroke="#D4FF00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Repwave</div>
+    <span class="status">[ <b>OFFLINE</b> · 50Hz LOCAL ]</span>
+  </div>
+  <nav><a href="Directory.html">Catalog</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE/wiki">Docs</a></nav>
+</header>
+
+<main>
+<div class="card due" id="dueBanner" hidden role="alert"></div>
+<!-- COACH -->
+<section id="coach" data-tab>
+  <h1>Train smarter. Count every rep.</h1>
+  <p class="muted">Find an exercise, build a session, count reps with your phone and keep a log. Nothing leaves this device.</p>
+
+  <div class="card">
+    <h2>Find an exercise</h2>
+    <form class="ask" id="askForm"><input id="ask" placeholder="e.g. dumbbell chest press without a bench" aria-label="Describe an exercise" autocomplete="off"><button class="primary">Find</button></form>
+    <div class="row" style="margin-top:10px;gap:6px" id="examples"></div>
+    <div id="answer"></div>
+  </div>
+
+  <div class="card">
+    <div class="row spread"><h2 style="margin:0">On-device AI</h2><span class="tag cyan" id="aiState">Not loaded</span></div>
+    <p class="muted">When several exercises match, a small language model (Qwen2.5 0.5B, about 491 MB) runs in this tab and picks the best one. It can only choose from the catalog, so it never invents exercises or advice. Downloaded once, then cached for offline use.</p>
+    <div class="bar" id="aiBar" hidden><i></i></div>
+    <div class="row" style="margin-top:12px"><button id="aiLoad">Download and load model</button><button class="ghost danger" id="aiRemove" hidden>Remove model</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Build a session</h2>
+    <h3 style="margin-top:4px">Equipment you have</h3>
+    <div class="row" id="gear" style="margin:6px 0 14px;gap:6px"></div>
+    <h3>Quick focus</h3>
+    <div class="row" id="focus" style="gap:6px"></div>
+    <h3>Muscles <span id="muscleCount" style="color:var(--cyan)"></span></h3>
+    <div class="muscles" id="muscles"></div>
+    <div class="grid2" style="margin-top:14px">
+      <label>Time (min)<select id="minutes"><option>20</option><option selected>30</option><option>45</option><option>60</option></select></label>
+      <label>Sets per exercise<select id="setsPer"><option>2</option><option selected>3</option><option>4</option></select></label>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="plan">Build session</button><button class="ghost" id="shuffle" hidden>Shuffle</button></div>
+    <div id="planOut"></div>
+  </div>
+</section>
+
+<!-- TRAIN -->
+<section id="train" data-tab hidden>
+  <h1>Train</h1>
+  <div class="card live">
+    <span class="corner-tr"></span><span class="corner-bl"></span>
+    <div class="title-row">
+      <div style="min-width:0">
+        <span class="eyebrow">Current exercise</span>
+        <h2 id="tName">Pick an exercise</h2>
+        <div id="tMeta"></div>
+      </div>
+      <button class="ghost" id="tPick">Change</button>
+    </div>
+    <p id="tCue"></p>
+    <div class="seg" id="modeRow" role="group" aria-label="Counting mode">
+      <button data-mode="sensor" aria-pressed="true">Phone sensor</button>
+      <button data-mode="tap" aria-pressed="false">Tap to count</button>
+    </div>
+    <div class="strap" id="strap">
+      <svg viewBox="0 0 160 90" aria-hidden="true">
+        <path d="M4 34C40 31 84 34 112 39L112 59C84 63 40 66 4 65Z" fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5"/>
+        <path d="M110 38C118 35 126 35 131 38L131 60C126 63 118 63 110 60Z" fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5"/>
+        <g fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5"><rect x="127" y="37" width="22" height="6" rx="3"/><rect x="128" y="43.5" width="25" height="6" rx="3"/><rect x="128" y="50" width="23" height="6" rx="3"/><rect x="127" y="56" width="18" height="5.5" rx="2.75"/></g>
+        <path d="M116 39C119 31 126 26 133 25C136 25 137 28 135 30C130 33 126 36 124 40" fill="#C9B8A6" stroke="#8C7A68" stroke-width="1.5" stroke-linejoin="round"/>
+        <rect x="38" y="28" width="52" height="42" rx="6" fill="#151F2E" stroke="#22D3EE" stroke-width="1.5"/>
+        <path d="M38 34h52M38 64h52" stroke="#2A3A52" stroke-width="2"/>
+        <rect x="44" y="34" width="40" height="30" rx="4" fill="#080C12" stroke="#2A3A52"/>
+        <path d="M49 51h5l3-8 4 14 4-10 3 4h11" stroke="#D4FF00" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M100 22q10-8 20 0" stroke="#22D3EE" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M117 18l3 4-5 1" stroke="#22D3EE" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div style="min-width:0">
+        <b>Strap your phone on first</b>
+        <p id="strapTip">Use an armband or sports strap on the forearm of the arm that moves, close to the wrist. A phone lying on the bench or loose in a pocket can't count reps.</p>
+        <label class="check"><input type="checkbox" id="speak"> Say each rep out loud</label>
+      </div>
+    </div>
+
+    <div class="split" style="margin-top:14px">
+      <div class="gauge-block">
+        <div class="gauge" id="gauge"><div class="gauge-inner"><small>Reps</small><div class="big" id="tCount" aria-live="polite">0</div></div></div>
+        <div class="readout"><span id="tStatus">Ready</span><span id="tTimer">0:00</span></div>
+      </div>
+      <div class="scope">
+        <div class="scope-head"><b>Live accelerometer</b><span id="scopeAxis">g · smoothed</span></div>
+        <canvas id="wave" aria-label="Live acceleration"></canvas>
+        <button class="tap" id="tapPad" hidden>Tap for each rep</button>
+        <div class="scope-foot"><span>AXIS: PRIMARY ENERGY · SMOOTHED · 50 Hz</span><span class="thr">COOLDOWN: 55% LIMIT</span></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="volt" id="tStart">Start set</button>
+      <button id="tEnd" disabled>End set</button>
+    </div>
+    <label class="check handsfree"><input type="checkbox" id="handsFree"> Hands-free: auto-save each set and start the next one after rest</label>
+    <details class="settings"><summary>Sensor settings</summary>
+      <div class="grid2" style="margin-top:10px">
+        <label>Threshold (g) <output id="thOut"></output><input type="range" id="th" min="0.05" max="0.8" step="0.01"></label>
+        <label>Cooldown (s) <output id="cdOut"></output><input type="range" id="cd" min="0.3" max="2" step="0.05"></label>
+        <label>Rest between sets<select id="restLen"><option value="45">45 s</option><option value="60">60 s</option><option value="90">90 s</option><option value="120">2 min</option></select></label>
+      </div>
+      <p class="muted" style="font-size:13.5px">After you tap Start set you get 3 seconds to strap the phone on. The set ends on its own after 8 seconds without a rep. With hands-free on, it saves after 5 seconds (touch the review to edit instead) and the next set starts when rest ends. Lower the threshold for slow reps. Raise it if extra reps are counted.</p>
+    </details>
+  </div>
+
+  <div class="card" id="review" hidden>
+    <h2>Review set</h2>
+    <p class="muted">Check the count before saving. Sensor counts are estimates.</p>
+    <div class="fields">
+      <label>Reps<input id="rReps" type="number" min="1" inputmode="numeric"></label>
+      <label>Weight (kg)<input id="rKg" type="number" min="0" step="any" inputmode="decimal" placeholder="optional"></label>
+      <label>RPE<input id="rRpe" type="number" min="1" max="10" step="0.5" inputmode="decimal" placeholder="1–10"></label>
+    </div>
+    <div class="row"><button class="primary" id="rSave" style="min-height:52px;flex:1">Save set</button><button class="ghost danger" id="rDiscard">Discard</button></div>
+  </div>
+
+  <div class="card" id="rest" hidden>
+    <div class="row spread"><span class="eyebrow">Rest</span><button class="ghost" id="restSkip">Skip</button></div>
+    <div class="timer" id="restTime">1:30</div>
+    <div class="row"><button id="restMinus" class="mono">−15 s</button><button id="restPlus" class="mono">+15 s</button></div>
+  </div>
+
+  <div class="card" id="queueCard" hidden>
+    <div class="row spread"><h2 style="margin:0">Session</h2><div class="row" style="gap:2px"><button class="ghost" id="queueSave">Save as routine</button><button class="ghost danger" id="queueClear">Clear</button></div></div>
+    <ul class="plain queue" id="queue"></ul>
+  </div>
+</section>
+
+<!-- MY PLAN -->
+<section id="mine" data-tab hidden>
+  <h1>My plan</h1>
+  <div class="card privacy">
+    <div class="row spread"><h2 style="margin:0">Yours, on this device</h2><span class="tag cyan">No account · No server</span></div>
+    <ul>
+      <li>Your log, saved exercises, routines and reminders are stored only in this browser. Repwave has no server, no analytics and no sign-in.</li>
+      <li>Nothing is sent anywhere unless you choose to: downloading the AI model, or exporting a file you keep.</li>
+      <li>Clearing this site's data or using private browsing erases it, so keep a backup. <b>Save backup</b> opens your share sheet: pick iCloud Drive, Google Drive, Files or email. Your cloud, your file.</li>
+    </ul>
+    <p class="mono" id="backupState" style="font-size:12px;margin:0 0 10px"></p>
+    <div class="row" style="gap:6px">
+      <button class="primary" id="backup">Save backup</button>
+      <label class="ghost" style="color:var(--cyan);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Restore backup<input type="file" id="restore" accept=".json,application/json" hidden></label>
+      <button class="ghost danger" id="wipe">Delete everything</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Saved exercises</h2>
+    <ul class="plain" id="favorites"></ul>
+  </div>
+
+  <div class="card">
+    <h2>Routines</h2>
+    <ul class="plain" id="routines"></ul>
+  </div>
+
+  <div class="card">
+    <div class="row spread"><h2 style="margin:0">Reminders</h2><span class="tag" id="notifyState"></span></div>
+    <p class="muted" style="font-size:14px">Reminders are checked on this device. Notifications appear while Repwave is open or installed and running. Your browser can't wake a closed web page without a server, and Repwave doesn't use one. For reminders when Repwave is closed, tap <b>Calendar</b> to add the reminder to your own calendar app with an alert.</p>
+    <div class="row" style="margin:6px 0 4px">
+      <button id="notifyAsk">Allow notifications</button>
+      <span class="muted" id="notifyDenied" hidden style="font-size:13.5px">Notifications are blocked. You can allow them in your browser's site settings, or use Calendar.</span>
+    </div>
+    <div class="remform">
+      <label>What<select id="remWhat"></select></label>
+      <label>Time<input type="time" id="remTime" value="18:00"></label>
+      <label>Alert<select id="remLead"><option value="0">At start</option><option value="10">10 min before</option><option value="30">30 min before</option></select></label>
+    </div>
+    <h3>Days</h3>
+    <div class="row" id="remDays" style="gap:6px"></div>
+    <button class="primary" id="remAdd" style="margin-top:14px">Add reminder</button>
+    <ul class="plain" id="reminders" style="margin-top:14px"></ul>
+  </div>
+</section>
+
+<!-- LOG -->
+<section id="log" data-tab hidden>
+  <h1>Log</h1>
+  <div class="stats" id="stats"></div>
+  <div class="card">
+    <div class="row spread"><h2 style="margin:0">Muscle recovery</h2><span class="tag">Estimate · last 7 days</span></div>
+    <div class="recovery" id="recovery"></div>
+    <p class="muted" style="font-size:13px;margin-top:10px">Estimated from your logged sets and RPE. Large muscles get up to 72 h, smaller ones 48 h. A rough guide, not a medical measure. Listen to your body.</p>
+    <button class="ghost" id="trainRecovered">Build a session from recovered muscles</button>
+  </div>
+  <div class="card">
+    <div class="row spread"><h2 style="margin:0">Share a workout</h2><select id="shareDay" aria-label="Workout day" style="width:auto"></select></div>
+    <pre class="summary" id="shareText"></pre>
+    <div class="row" style="gap:6px">
+      <button class="primary" id="shareSummary">Share summary</button>
+      <button id="shareStrava">Strava file (.tcx)</button>
+      <a class="ghost" href="https://www.strava.com/upload/select" target="_blank" rel="noopener" style="padding:6px 8px;font-weight:600">Open Strava upload ↗</a>
+    </div>
+    <p class="muted" style="font-size:13px">No Strava login here: download the file, upload it on Strava, and set the sport to Weight Training. Repwave never sees your Strava account.</p>
+  </div>
+  <div class="card">
+    <div class="row spread"><h2 style="margin:0">Volume</h2><span class="tag">Last 14 days · kg</span></div>
+    <canvas id="chart" aria-label="Daily volume in kilograms for the last 14 days"></canvas>
+  </div>
+  <div class="card">
+    <h2>Add a set manually</h2>
+    <div class="fields" style="grid-template-columns:2fr 1fr 1fr 1fr">
+      <label>Exercise<input id="mName" list="names" placeholder="Exercise" style="font-family:var(--sans)"></label>
+      <label>Reps<input id="mReps" type="number" min="1" inputmode="numeric"></label>
+      <label>kg<input id="mKg" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>RPE<input id="mRpe" type="number" min="1" max="10" step="0.5" inputmode="decimal"></label>
+    </div>
+    <datalist id="names"></datalist>
+    <button class="primary" id="mAdd">Add set</button>
+  </div>
+  <div class="card">
+    <div class="row spread"><h2 style="margin:0">History</h2>
+      <div class="row" style="gap:4px"><button class="ghost" id="exportCsv">Export CSV</button><label class="ghost" style="color:var(--cyan);cursor:pointer;font-weight:600;font-size:15px;padding:6px 8px">Import CSV<input type="file" id="importCsv" accept=".csv,text/csv" hidden></label></div>
+    </div>
+    <div class="scroll"><table><thead><tr><th>When</th><th>Exercise</th><th>Reps</th><th>kg</th><th>RPE</th><th></th></tr></thead><tbody id="history"></tbody></table></div>
+    <p class="muted" id="emptyLog">No sets yet.</p>
+  </div>
+  <div class="card">
+    <h2>Personal bests</h2>
+    <p class="muted">Estimated one-rep max (Epley formula) from your heaviest logged sets. A rough guide only.</p>
+    <ul class="plain bests" id="bests"></ul>
+  </div>
+  <p class="muted" style="font-size:13px">Your log is stored in this browser only. Export regularly: clearing site data or private browsing erases it. Not medical or coaching advice.</p>
+</section>
+</main>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-go="coach" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Coach</button>
+  <button role="tab" data-go="train" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Train</button>
+  <button role="tab" data-go="mine" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>My plan</button>
+  <button role="tab" data-go="log" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Log</button>
+</nav>
+<div class="toast" id="toast" hidden role="status"></div>
+<script type="module" src="web/app.js"></script>
+</body>
+</html>

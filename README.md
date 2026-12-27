@@ -1,24 +1,45 @@
 # Repwave · cross-platform developer edition
 
-Open Directory.html in a browser to search 585 entries offline. Use the filters to see movement groups, cues, substitutions and suggested detector parameters. The original waveform simulator is index.html.
+Open Directory.html in a browser to search 585 entries offline. Use the filters to see movement groups, cues, substitutions and suggested detector parameters. The original waveform simulator is simulator.html.
+
+## Web app (no watch or install needed)
+
+index.html is a browser version for people who don't use the phone or watch apps. Serve the repository root over HTTPS (GitHub Pages works) or locally with `python3 -m http.server 8000`, then open it on a phone. It runs offline after the first visit and can be installed to the home screen.
+
+- **Coach**: describe an exercise in plain words. The same keyword search as the iPhone app runs in web/search.js. When 2–9 exercises match, the optional on-device model picks one by number under a one-digit grammar. The model is Qwen2.5 0.5B Instruct Q4_K_M (about 491 MB), run by [wllama](https://github.com/ngxson/wllama) 3.13.0 in WebAssembly. Only catalog text is shown. **Build a session** picks 3–6 exercises for the muscles you tap (or a preset such as Push, Pull or Recovered), your equipment, time and sets.
+- **Train**: counts reps with the phone's motion sensor using the same detector as Zepp/page/counter.js, or by tapping. **The phone must be strapped on**, using an armband on the forearm of the moving arm (upper arm or chest for squats and lunges). The page shows a placement tip for each exercise. Hands-free flow:
+  1. Tap Start set. A 3 s countdown gives you time to strap the phone on.
+  2. The set ends by itself 8 s after the last rep.
+  3. The review saves itself after 5 s, keeping the last kg for that exercise. Touch it to edit instead.
+  4. Rest runs (45 s to 2 min), then the next set of the session starts by itself.
+
+  One tap can run a whole session. Reps can also be spoken aloud.
+- **My plan**: saved exercises, routines and weekly reminders. Notifications are asked for only when you tap Allow, and they fire while Repwave is open or installed. Each reminder also exports to your own calendar app (.ics with an alert) for when Repwave is closed. No push server is involved.
+- **Log**: history, weekly stats, a 14-day volume chart, estimated one-rep maxes and an **estimated muscle recovery** view. Recovery adds fatigue for each set's primary (and half for secondary) muscles, weighted by RPE, and it fades over 48–72 h. It is a heuristic, not a medical measure. **Share a workout** copies or shares a text summary, or saves a .tcx file for Strava's upload page. There is no Strava login, because a direct API connection would need a server holding an OAuth secret.
+- **Your data**: there are no accounts, servers or analytics. Everything is in this browser's localStorage, using the `repwave` key shared with simulator.html plus `repwave.web` and `repwave.plan`. **Save backup** hands a JSON file to the system share sheet (iCloud Drive, Google Drive, Files, email) or a save dialog on desktop. **Restore backup** and **Delete everything** are on the same card, and the app warns when there is data but no backup in the last 7 days.
+
+Data/build.py writes web/data.js. Run `node Tests/web.mjs` to check the JavaScript search against the C++ fixture cases, plus the recovery and Strava export logic.
+
+All three browser pages share web/theme.css (dark telemetry theme, system fonts only, no CDN).
 
 ## Platform setup
 
 - **Apple** — See Apple/README.md. Generate the project with Apple/setup.sh from a Mac. The catalog tab on iPhone and All exercises on watchOS work without downloading the assistant. The separate phone-managed shortcuts list uses WatchConnectivity. Qwen, Claude, GPT and raw motion transfer are iPhone companion features. A manual entry skips HealthKit and has no trace.
-- **Android phone and Wear OS** — Open Android in Android Studio with JDK 17, Android SDK 35 and Gradle 8.9, or run `gradle assemblePhoneDebug assembleWearDebug` there. The separate test APKs use the same application ID on different devices. For a test device with ADB enabled, run `adb -s SERIAL install -r Repwave-Wear.apk` for the watch or substitute Repwave-Phone.apk for the phone. The supplied APKs were built with ECJ, D8, AAPT2 and Android SDK 35 and signed with a disposable test key. Rebuilding with another key requires uninstalling the old build, which erases local data. Export before replacing it. Android requests 50 Hz linear acceleration, with gravity estimation if the device provides only raw acceleration. The phone measures its own motion. Sets end when the activity pauses, so keep it visible and review before switching screens. The two apps work independently. Share CSV text depends on an installed share target.
-- **Amazfit** — Zepp OS API 3.0+ round GTR 4 and original Balance targets. The ZAB is a development bundle. Use Zepp developer tools with the Zepp folder, substitute your registered app ID in app.json, then use Zeus CLI 1.10.3 and the device simulator or development bridge. Do not treat the sample ID as a store registration. The watch uses local storage for the latest 30 sets. The compact catalog includes names, thresholds, cooldowns and profiles. Use ±20 and ±1 to navigate, then start, end, correct and save. Load and RPE are unset. Sensor frequency is device-dependent. Keep the app open while recording. There is no Zepp phone service or cloud sync.
+- **Android phone and Wear OS** — Open Android in Android Studio with JDK 17, Android SDK 35 and Gradle 8.9, or run `gradle assemblePhoneDebug assembleWearDebug` there. The separate test APKs use the same application ID on different devices. For a test device with ADB enabled, run `adb -s SERIAL install -r Repwave-Wear.apk` for the watch or substitute Repwave-Phone.apk for the phone. The supplied APKs were built with ECJ, D8, AAPT2 and Android SDK 35 and signed with a disposable test key. Rebuilding with another key requires uninstalling the old build, which erases local data. Export before replacing it. Android requests 50 Hz linear acceleration, with gravity estimation if the device provides only raw acceleration. The phone measures its own motion. Sets end when the activity pauses, or by themselves 8 s after the last rep. A sensor set then saves after 5 s, reusing the last kg and RPE for that exercise, unless you touch the review. Keep the app visible. The two apps work independently. Share CSV text depends on an installed share target.
+- **Amazfit** — Zepp OS API 3.0+ round GTR 4 and original Balance targets. The ZAB is a development bundle. Use Zepp developer tools with the Zepp folder, substitute your registered app ID in app.json, then use Zeus CLI 1.10.3 and the device simulator or development bridge. Do not treat the sample ID as a store registration. The watch uses local storage for the latest 30 sets. The compact catalog includes names, thresholds, cooldowns and profiles. Use ±20 and ±1 to navigate, then start. A set ends 8 s after the last rep and saves itself after 5 s unless you press ±1 or Discard. Load and RPE are unset. Sensor frequency is device-dependent. Keep the app open while recording. There is no Zepp phone service or cloud sync.
 - **New devices** — Adapt an accelerometer to monotonic seconds and gravity-removed g. See Apple/Watch/Detector.swift, Android/src/main/java/org/repwave/Counter.java and Zepp/page/counter.js. The detector uses rolling axis energy, smoothing, a positive peak released below 55% of threshold and a cooldown. Zepp adapts smoothing to delivered intervals and converts cm/s² to g. Gravity estimation can mistake wrist rotation for a rep. Log sets with UTC timestamp, exercise, reps, weight_kg and rpe. Missing optional values remain blank or null.
 
 ## Catalog and limits
 
 Data/strength.json is the strength subset of [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), 584 entries from dist/exercises.json excluding image references. See Data/UNLICENSE. Repwave adds Standing band curl. Source links identify the dataset, not clinical endorsement. Two entries (Iron Cross and Side Jackknife) lack source instructions. Some source equipment labels omit accessories. The catalog has no professional review.
 
-Run `python3 Data/build.py` from the root to regenerate Apple JSON, the C++ search table, Android assets, compact Zepp rows and Directory.html. Motion patterns and common mistakes are assigned by movement group. Related lifts rank shared muscles and mechanics. A higher difficulty suggestion appears when a similar candidate is available. These are heuristic suggestions, not individual coaching or an automatic progression plan.
+Run `python3 Data/build.py` from the root to regenerate Apple JSON, the C++ search table, Android assets, compact Zepp rows, web/data.js and Directory.html. Motion patterns and common mistakes are assigned by movement group. Related lifts rank shared muscles and mechanics. A higher difficulty suggestion appears when a similar candidate is available. These are heuristic suggestions, not individual coaching or an automatic progression plan.
 
 Select the exercise before each set. No trained exercise recognition is included. The 416 estimated entries use five motion profiles. The other 169 default to manual entry because motion can be inconsistent or the wrist can be stationary. Try sensor anyway allows experiments on these movements. A watch cannot count an immobile wrist reliably. A unilateral set can count only movement of the worn arm. Record one side at a time. Correct every count before saving.
 
 ## Verification
 
+- Run `node Tests/web.mjs` for the web search port.
 - Run `node Tests/trace.mjs` to compare all catalogs and check synthetic linear and raw traces. For Java run `javac -d /tmp/reps Android/src/main/java/org/repwave/Counter.java Tests/Trace.java && java -cp /tmp/reps Trace`.
 - Run `python Tests/directory.py` with Playwright and Chromium. See Apple/README.md for C++ and Swift fixtures.
 - On real hardware compare manually labeled sets at different tempos and wrists, including rest, interruptions, orientation changes and partial movements. Test slow sets and verify data retention after restart. No physical-watch accuracy estimates are available. Apple sources have only been syntax checked. Android packages and Zepp development bundles have been built but not exercised on devices.
@@ -26,7 +47,7 @@ Select the exercise before each set. No trained exercise recognition is included
 ## Original simulator
 
 # Repwave
-Open index.html in a browser or serve locally with python -m http.server 8000. No external dependencies. PolyForm Noncommercial 1.0.0 license.
+Open simulator.html in a browser or serve locally with python -m http.server 8000. No external dependencies. PolyForm Noncommercial 1.0.0 license.
 
 Exercise presets change tempo and primary axis of a synthetic 50 Hz signal. The detector selects the highest variance axis over the full trace, applies exponential smoothing and confirms each positive peak after the signal drops below 55% of threshold. Cooldown is measured between peak samples. Replay uses that preselected axis. No real sensor validation.
 

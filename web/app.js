@@ -1,0 +1,683 @@
+import {Counter} from '../Zepp/page/counter.js'
+import {find, rows, details} from './search.js'
+import * as ai from './coach.js'
+import {initPlan} from './plan.js'
+import {recovery, READY} from './recovery.js'
+import {days, summary, tcx, deliver, shareText} from './share.js'
+
+const $ = id => document.getElementById(id)
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) k.includes('-') ? n.setAttribute(k, v) : (n[k] = v)
+  n.append(...kids.filter(k => k != null))
+  return n
+}
+
+// ---------- storage (shared "repwave" key with simulator.html) ----------
+const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback } }
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true } catch { return false } }
+let sets = read('repwave', [])
+if (!Array.isArray(sets)) sets = []
+const prefs = Object.assign({gear: ['body only', 'dumbbell'], current: null, queue: [], mode: 'sensor'}, read('repwave.web', {}))
+const savePrefs = () => write('repwave.web', prefs)
+const saveSets = () => { if (!write('repwave', sets)) toast('Storage unavailable. Export CSV before leaving.') }
+
+let toastTimer
+function toast(text) {
+  const t = $('toast'); t.textContent = text; t.hidden = false
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true }, 3200)
+}
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+
+// ---------- tabs ----------
+function go(tab) {
+  if (!['coach', 'train', 'mine', 'log'].includes(tab)) tab = 'coach'
+  document.querySelectorAll('[data-tab]').forEach(s => { s.hidden = s.id !== tab })
+  document.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-selected', b.dataset.go === tab))
+  if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab)
+  if (tab === 'log') renderLog()
+  if (tab === 'coach') renderMuscles()
+  if (tab === 'train') sizeCanvas($('wave'))
+  scrollTo(0, 0)
+}
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go))
+addEventListener('hashchange', () => go(location.hash.slice(1)))
+
+// ---------- exercise details ----------
+const profileLabel = p => p === 'manual' ? 'Count manually' : 'Sensor counting'
+function exerciseCard(hit, note) {
+  const r = details(hit)
+  const box = el('div', {className: 'result'})
+  box.append(el('h2', {textContent: r.name}))
+  if (note) box.append(el('p', {className: 'muted', textContent: note}))
+  const pills = el('div')
+  for (const t of [r.equipment, r.level, ...(r.primaryMuscles || []), profileLabel(r.profile)].filter(Boolean))
+    pills.append(el('span', {className: 'tag', textContent: t}))
+  box.append(pills, el('p', {textContent: r.cue}))
+  if (r.motion) box.append(el('p', {className: 'muted', textContent: 'Wrist motion: ' + r.motion}))
+  if (r.mistake) box.append(el('p', {className: 'muted', textContent: 'Watch for: ' + r.mistake}))
+  if (r.instructions?.length) {
+    const d = el('details', {}, el('summary', {textContent: 'Full instructions'}))
+    d.append(el('ol', {}, ...r.instructions.map(s => el('li', {textContent: s}))))
+    box.append(d)
+  }
+  const actions = el('div', {className: 'row', style: 'margin-top:10px'})
+  actions.append(el('button', {className: 'primary', textContent: 'Train this', onclick: () => { setCurrent(r); go('train') }}))
+  actions.append(el('button', {className: 'ghost', textContent: 'Add to session', onclick: () => { addToQueue(r); toast(r.name + ' added to session') }}))
+  const fav = el('button', {className: 'ghost', textContent: myPlan.isFavorite(r.name) ? 'Saved ✓' : 'Save', onclick: () => {
+    fav.textContent = myPlan.toggleFavorite(r.name) ? 'Saved ✓' : 'Save'
+  }})
+  actions.append(fav)
+  box.append(actions)
+  if (r.alternatives?.length) {
+    box.append(el('h3', {textContent: 'Related'}))
+    const alt = el('div', {className: 'row'})
+    for (const name of [...r.alternatives, r.progression].filter(Boolean))
+      alt.append(el('button', {className: 'chip', textContent: name, onclick: () => show(rows.find(x => x.name === name))}))
+    box.append(alt)
+  }
+  if (r.source?.startsWith('https')) box.append(el('small', {}, el('a', {href: r.source, target: '_blank', rel: 'noopener', textContent: 'Source: Free Exercise DB'})))
+  return box
+}
+const show = (hit, note) => $('answer').replaceChildren(exerciseCard(hit, note))
+
+function choiceList(hits, title) {
+  const box = el('div', {className: 'result'}, el('p', {className: 'muted', textContent: title}))
+  const list = el('div', {className: 'row'})
+  for (const h of hits) list.append(el('button', {className: 'chip', textContent: h.name, onclick: () => show(h)}))
+  box.append(list)
+  return box
+}
+
+// ---------- find ----------
+const EXAMPLES = ['standing arm exercise with a resistance band', 'rear delts with dumbbells without a bench', 'squats with no equipment', 'standing dumbbell shoulder exercise']
+for (const q of EXAMPLES) $('examples').append(el('button', {className: 'chip', textContent: q, onclick: () => { $('ask').value = q; ask() }}))
+
+async function ask() {
+  const q = $('ask').value.trim()
+  const out = $('answer')
+  if (!q) return
+  let {hits, reason} = find(q)
+  if (!hits.length && q.length > 3) {
+    const words = q.toLowerCase().split(/\s+/)
+    hits = rows.filter(r => words.every(w => r.name.toLowerCase().includes(w))).slice(0, 9)
+    if (hits.length) reason = undefined
+  }
+  if (reason === 'medical') return out.replaceChildren(el('div', {className: 'result'}, el('p', {className: 'warn', textContent: 'For pain, injury or a medical condition, check with a qualified professional first. You can still describe the movement and equipment, for example "seated band row".'})))
+  if (!hits.length) return out.replaceChildren(el('div', {className: 'result'}, el('p', {textContent: 'No clear match. Name a movement or muscle and your equipment, for example "dumbbell row" or "bodyweight squat". Or browse the Library.'})))
+  if (hits.length === 1) return show(hits[0])
+  if (hits.length > 9) return out.replaceChildren(choiceList(hits.slice(0, 9), `${hits.length} matches. Add equipment or position to narrow it down, or pick one:`))
+  if (!ai.ready()) {
+    const box = choiceList(hits, `${hits.length} matches. Pick one, or load the on-device AI to choose for you.`)
+    return out.replaceChildren(box)
+  }
+  out.replaceChildren(el('div', {className: 'result'}, el('p', {className: 'muted', textContent: 'Thinking on this device…'})))
+  try {
+    const i = await ai.choose(q, hits)
+    if (i < 0) return out.replaceChildren(choiceList(hits, 'The model wasn\'t sure. Pick one:'))
+    out.replaceChildren(exerciseCard(hits[i], 'Picked by the on-device model from ' + hits.length + ' catalog matches.'),
+      choiceList(hits.filter((_, j) => j !== i), 'Other matches'))
+  } catch (e) {
+    out.replaceChildren(choiceList(hits, 'The model failed (' + e.message + '). Pick one:'))
+  }
+}
+$('askForm').onsubmit = e => { e.preventDefault(); ask() }
+
+// ---------- on-device model ----------
+function aiUi(state, progress) {
+  $('aiState').textContent = state
+  $('aiBar').hidden = progress == null
+  if (progress != null) $('aiBar').firstElementChild.style.width = Math.round(progress * 100) + '%'
+  $('aiLoad').hidden = ai.ready()
+  $('aiRemove').hidden = !ai.ready()
+}
+$('aiLoad').onclick = async () => {
+  $('aiLoad').disabled = true
+  aiUi('Downloading…', 0)
+  try {
+    await ai.load(p => aiUi(p < 1 ? `Downloading ${Math.round(p * 100)}%` : 'Starting…', p))
+    aiUi('Ready, offline')
+    toast('Model loaded. It runs only in this tab.')
+    if ($('ask').value.trim()) ask()
+  } catch (e) {
+    aiUi('Failed')
+    toast('Could not load the model: ' + e.message)
+  } finally { $('aiLoad').disabled = false }
+}
+$('aiRemove').onclick = async () => { await ai.unload(); aiUi('Not loaded'); toast('Model removed from this browser') }
+ai.isCached().then(c => { if (c && !ai.ready()) { $('aiState').textContent = 'Downloaded'; $('aiLoad').textContent = 'Load model' } })
+
+// ---------- session builder ----------
+const GEAR = [['Bodyweight', ['body only']], ['Dumbbells', ['dumbbell']], ['Bands', ['bands']], ['Kettlebells', ['kettlebells']],
+  ['Barbell', ['barbell', 'e-z curl bar']], ['Cable', ['cable']], ['Machines', ['machine']]]
+for (const [label, values] of GEAR) {
+  const b = el('button', {className: 'chip', textContent: label, type: 'button'})
+  const on = () => values.every(v => prefs.gear.includes(v))
+  b.setAttribute('aria-pressed', on())
+  b.onclick = () => {
+    prefs.gear = on() ? prefs.gear.filter(g => !values.includes(g)) : [...prefs.gear, ...values]
+    b.setAttribute('aria-pressed', on()); savePrefs()
+  }
+  $('gear').append(b)
+}
+// Muscle picker. Values are the catalog's primaryMuscles names.
+const MUSCLES = [
+  ['Push', [['chest', 'Chest'], ['shoulders', 'Shoulders'], ['triceps', 'Triceps']]],
+  ['Pull', [['lats', 'Lats'], ['middle back', 'Middle back'], ['traps', 'Traps'], ['biceps', 'Biceps'], ['forearms', 'Forearms']]],
+  ['Legs', [['quadriceps', 'Quads'], ['hamstrings', 'Hamstrings'], ['glutes', 'Glutes'], ['calves', 'Calves'], ['adductors', 'Adductors'], ['abductors', 'Abductors']]],
+  ['Core', [['abdominals', 'Abs'], ['lower back', 'Lower back']]],
+]
+const ORDER = MUSCLES.flatMap(([, m]) => m.map(([v]) => v))
+const NAME = Object.fromEntries(MUSCLES.flatMap(([, m]) => m))
+// Presets list muscles in the order they're trained: big compound groups first.
+const PRESETS = [
+  ['Full body', ['quadriceps', 'chest', 'lats', 'shoulders', 'hamstrings', 'middle back', 'biceps', 'triceps']],
+  ['Upper', ['chest', 'lats', 'shoulders', 'middle back', 'biceps', 'triceps']],
+  ['Lower', ['quadriceps', 'hamstrings', 'glutes', 'calves', 'adductors']],
+  ['Push', ['chest', 'shoulders', 'triceps']],
+  ['Pull', ['lats', 'middle back', 'biceps', 'traps', 'forearms']],
+  ['Arms', ['biceps', 'triceps', 'forearms']],
+  ['Core', ['abdominals', 'lower back']],
+]
+if (!Array.isArray(prefs.muscles) || !prefs.muscles.length) prefs.muscles = [...PRESETS[0][1]]
+function renderMuscles() {
+  const box = $('muscles'), recAll = recovery(sets, rows); box.replaceChildren()
+  for (const [group, list] of MUSCLES) {
+    const fs = el('fieldset', {}, el('legend', {textContent: group}))
+    const row = el('div', {className: 'row'})
+    for (const [value, label] of list) {
+      const rec = recAll[value]
+      const b = el('button', {className: 'chip' + (rec && rec.pct < READY ? ' tired' : ''), type: 'button', textContent: label,
+        title: rec && rec.pct < READY ? `${rec.pct}% recovered, ready in about ${rec.readyIn} h` : 'Recovered'})
+      b.setAttribute('aria-pressed', prefs.muscles.includes(value))
+      b.onclick = () => {
+        prefs.muscles = prefs.muscles.includes(value) ? prefs.muscles.filter(m => m !== value) : [...prefs.muscles, value]
+        savePrefs(); renderMuscles()
+      }
+      row.append(b)
+    }
+    fs.append(row); box.append(fs)
+  }
+  $('muscleCount').textContent = `· ${prefs.muscles.length} selected`
+  $('focus').querySelectorAll('button').forEach(b => {
+    const set = b.textContent === 'Recovered' ? recoveredMuscles() : PRESETS.find(p => p[0] === b.textContent)[1]
+    b.setAttribute('aria-pressed', set.length === prefs.muscles.length && set.every(m => prefs.muscles.includes(m)))
+  })
+}
+// Big compound groups first, skipping anything still recovering.
+function recoveredMuscles() {
+  const rec = recovery(sets, rows)
+  return PRESETS[0][1].concat(['glutes', 'traps', 'calves', 'abdominals']).filter(m => !rec[m] || rec[m].pct >= READY)
+}
+$('focus').append(el('button', {className: 'chip', type: 'button', textContent: 'Recovered', title: 'Only muscles that are about 80% recovered or more', onclick: () => {
+  prefs.muscles = recoveredMuscles(); savePrefs(); renderMuscles()
+  toast(prefs.muscles.length ? `${prefs.muscles.length} recovered muscle groups selected` : 'Everything is still recovering. Rest day?')
+}}))
+for (const [label, set] of PRESETS)
+  $('focus').append(el('button', {className: 'chip', type: 'button', textContent: label, onclick: () => { prefs.muscles = [...set]; savePrefs(); renderMuscles() }}))
+renderMuscles()
+
+let seed = 1, lastPlan = []
+const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296)
+function plan() {
+  if (!prefs.gear.length) return toast('Pick at least one type of equipment')
+  if (!prefs.muscles.length) return toast('Pick at least one muscle')
+  const count = {20: 3, 30: 4, 45: 5, 60: 6}[$('minutes').value], setsPer = +$('setsPer').value
+  // Keep the order the person chose for presets, otherwise body order. Cycle if fewer muscles than slots.
+  const picked = prefs.muscles.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
+  const chosenOrder = PRESETS.some(p => p[1].join() === prefs.muscles.join()) ? prefs.muscles : picked
+  const targets = Array.from({length: count}, (_, i) => chosenOrder[i % chosenOrder.length])
+  const chosen = [], missing = new Set()
+  for (const muscle of targets) {
+    const pool = rows.filter(r => r.primaryMuscles[0] === muscle && prefs.gear.includes(r.equipment) && r.level !== 'expert' && !chosen.includes(r))
+    // Prefer sensor-countable, beginner-friendly lifts that also hit other selected muscles.
+    const score = r => (r.profile !== 'manual') * 2 + (r.level === 'beginner') +
+      0.6 * r.secondaryMuscles.filter(m => prefs.muscles.includes(m)).length + rand() * 2.5
+    const best = pool.map(r => [score(r), r]).sort((a, b) => b[0] - a[0])[0]
+    if (best) chosen.push(best[1]); else missing.add(muscle)
+  }
+  lastPlan = chosen
+  const out = $('planOut')
+  if (!chosen.length) return out.replaceChildren(el('p', {className: 'result', textContent: 'No exercises fit those muscles with that equipment. Add equipment or pick other muscles.'}))
+  const notes = []
+  if (missing.size) notes.push(`No ${[...missing].map(m => NAME[m].toLowerCase()).join(', ')} exercise with your equipment.`)
+  const skipped = chosenOrder.slice(count)
+  if (skipped.length) notes.push(`${count} exercises fit in ${$('minutes').value} min, so ${skipped.map(m => NAME[m].toLowerCase()).join(', ')} ${skipped.length > 1 ? 'were' : 'was'} left out. Choose more time to include them.`)
+  const list = el('ul', {className: 'plain'})
+  for (const r of chosen) list.append(el('li', {},
+    el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
+      el('span', {className: 'tag cyan', textContent: NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]}),
+      el('small', {className: 'mono', textContent: ` ${setsPer} × 8–12 · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`})),
+    el('button', {className: 'ghost', textContent: 'Details', onclick: () => { show(r); $('answer').scrollIntoView({behavior: 'smooth'}) }})))
+  out.replaceChildren(el('div', {className: 'result'}, list,
+    ...notes.map(n => el('p', {className: 'muted', style: 'font-size:13.5px', textContent: n})),
+    el('p', {className: 'muted', style: 'font-size:13.5px', textContent: 'A general starting point: stop each set with 1–3 reps left in reserve (RPE 7–9) and rest 60–120 s. Pick a weight you can control.'}),
+    el('div', {className: 'row'},
+      el('button', {className: 'primary', textContent: 'Start session', style: 'min-height:52px', onclick: () => startRoutine(chosen.map(r => ({name: r.name, sets: setsPer})))}),
+      el('button', {className: 'ghost', textContent: 'Save as routine', onclick: () => myPlan.saveRoutine(chosen.map(r => ({name: r.name, sets: setsPer})), suggestName())}))))
+  $('shuffle').hidden = false
+}
+$('plan').onclick = () => { seed = 1; plan() }
+$('shuffle').onclick = () => { seed = (Date.now() & 0xffff) + 7; plan() }
+
+// ---------- train ----------
+const lookup = name => rows.find(r => r.name === name)
+let current = prefs.current && lookup(prefs.current) || null
+let mode = prefs.mode
+let counter = null, running = false, armed = false, rawMode = false, started = 0, lastRep = 0, tick = null, wake = null, gotMotion = false, wave = []
+const COUNTDOWN = 3, IDLE_END = 8, AUTOSAVE = 5
+let motionGranted = false, autosaveTimer = null
+// Where to wear the phone so it moves like a wrist-worn watch would.
+const TIPS = {
+  arc: 'Strap the phone to the forearm of the arm that moves, close to the wrist. Do one arm at a time for one-arm moves.',
+  press: 'Strap the phone to your forearm, close to the wrist, on the arm that presses.',
+  pull: 'Strap the phone to the forearm of the pulling arm, close to the wrist.',
+  lower: 'Strap the phone to your upper arm or forearm, or wear it tight against your chest. Your torso has to carry it up and down.',
+  mixed: 'Strap the phone to the forearm of the arm that moves the most, close to the wrist.',
+  manual: 'The wrist barely moves in this exercise, so the sensor can miss reps. Tap to count is more reliable.',
+}
+const say = text => { if (!prefs.speak) return; try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(String(text))) } catch {} }
+$('speak').checked = !!prefs.speak
+if (prefs.handsFree === undefined) prefs.handsFree = true
+$('handsFree').checked = prefs.handsFree
+$('handsFree').onchange = () => { prefs.handsFree = $('handsFree').checked; savePrefs() }
+$('restLen').value = String(prefs.rest || 60)
+$('restLen').onchange = () => { prefs.rest = +$('restLen').value; savePrefs() }
+$('speak').onchange = () => { prefs.speak = $('speak').checked; savePrefs(); if (prefs.speak) say('Rep count on') }
+const th = $('th'), cd = $('cd')
+
+function setCurrent(r) {
+  current = lookup(r.name) || r
+  prefs.current = current.name; savePrefs()
+  $('tName').textContent = current.name
+  $('tMeta').replaceChildren(...metaTags(current).map(([t, cls]) => el('span', {className: 'tag ' + (cls || ''), textContent: t})))
+  $('tCue').textContent = current.cue || ''
+  th.value = current.threshold ?? 0.25; cd.value = current.cooldown ?? 0.9
+  syncSliders()
+  $('strapTip').textContent = (TIPS[current.profile] || TIPS.mixed) + ' A phone lying on the bench or loose in a pocket can\'t count reps.'
+  setMode(current.profile === 'manual' ? 'tap' : prefs.mode)
+  if (current.profile === 'manual') $('tCue').textContent += ' The wrist barely moves in this exercise, so tap to count (or try the sensor anyway).'
+  renderQueue()
+}
+const REGION = {quadriceps: 'Lower body', hamstrings: 'Lower body', glutes: 'Lower body', calves: 'Lower body', adductors: 'Lower body', abductors: 'Lower body',
+  abdominals: 'Core', 'lower back': 'Core', neck: 'Upper body'}
+// Compact catalog facts for the train card, e.g. LOWER BODY · UNILATERAL · BARBELL · SENSOR
+function metaTags(r) {
+  const muscle = r.primaryMuscles?.[0]
+  const tags = []
+  if (muscle) tags.push([REGION[muscle] || 'Upper body'])
+  if (/one.?arm|one.?leg|single|alternat|unilateral|split squat|lunge|step.?up/i.test(r.name)) tags.push(['Unilateral'])
+  if (r.equipment && r.equipment !== 'other') tags.push([r.equipment === 'body only' ? 'Bodyweight' : r.equipment])
+  tags.push(r.profile === 'manual' ? ['Manual count'] : [`Sensor · ${(+r.threshold).toFixed(2)} g`, 'cyan'])
+  return tags
+}
+function syncSliders() { $('thOut').textContent = (+th.value).toFixed(2); $('cdOut').textContent = (+cd.value).toFixed(2) }
+th.oninput = cd.oninput = () => { syncSliders(); if (!running) drawWave() }
+function setMode(m) {
+  mode = m
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m))
+  $('tapPad').hidden = m !== 'tap'
+  $('tapPad').textContent = running ? 'Tap for each rep' : 'Start the set, then tap here for each rep'
+  $('wave').hidden = m === 'tap'
+  $('strap').hidden = m === 'tap' || running
+  $('scopeAxis').textContent = m === 'tap' ? 'manual input' : 'g · smoothed'
+  if (m !== 'tap') requestAnimationFrame(() => { sizeCanvas($('wave')); drawWave() })
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  if (running) return
+  prefs.mode = b.dataset.mode; savePrefs(); setMode(b.dataset.mode)
+})
+$('tPick').onclick = () => { go('coach'); $('ask').focus() }
+
+function sizeCanvas(c) {
+  const r = c.getBoundingClientRect(), d = devicePixelRatio || 1
+  if (r.width) { c.width = r.width * d; c.height = r.height * d }
+}
+// Oscilloscope view of the dominant axis: grid, crimson threshold + 55% release lines,
+// cyan-to-volt trace with glow, volt dots on counted peaks.
+function drawWave() {
+  const c = $('wave'), g = c.getContext('2d'), d = devicePixelRatio || 1
+  if (!c.width) sizeCanvas(c)
+  const W = c.width, H = c.height, thr = +th.value
+  const max = Math.max(thr * 2.2, 0.3, ...wave.map(v => Math.abs(v) * 1.15))
+  if (!W || !H) return
+  g.fillStyle = css('--scope'); g.fillRect(0, 0, W, H)
+  g.strokeStyle = 'rgba(255,255,255,0.045)'; g.lineWidth = 1
+  for (let x = 0; x < W; x += 24 * d) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke() }
+  for (let yy = 0; yy < H; yy += 24 * d) { g.beginPath(); g.moveTo(0, yy + .5); g.lineTo(W, yy + .5); g.stroke() }
+  const y = v => H / 2 - (v / max) * (H / 2 - 8 * d)
+  g.strokeStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.moveTo(0, y(0)); g.lineTo(W, y(0)); g.stroke()
+  const crimson = css('--crimson')
+  g.setLineDash([6 * d, 5 * d]); g.strokeStyle = crimson; g.lineWidth = 1.5 * d
+  g.beginPath(); g.moveTo(0, y(thr)); g.lineTo(W, y(thr)); g.stroke()
+  g.setLineDash([2 * d, 4 * d]); g.globalAlpha = .55; g.lineWidth = 1 * d
+  g.beginPath(); g.moveTo(0, y(thr * .55)); g.lineTo(W, y(thr * .55)); g.stroke()
+  g.setLineDash([]); g.globalAlpha = 1
+  g.font = `${10 * d}px ${css('--mono')}`; g.fillStyle = crimson; g.textAlign = 'right'
+  g.fillText(`THR ${thr.toFixed(2)} g`, W - 6 * d, y(thr) - 5 * d)
+  g.globalAlpha = .7; g.fillText('55%', W - 6 * d, y(thr * .55) - 4 * d); g.globalAlpha = 1
+  if (wave.length > 1) {
+    const grad = g.createLinearGradient(0, 0, W, 0)
+    grad.addColorStop(0, css('--cyan')); grad.addColorStop(1, css('--volt'))
+    g.strokeStyle = grad; g.lineWidth = 2.2 * d; g.lineJoin = 'round'
+    g.shadowColor = 'rgba(34,211,238,0.55)'; g.shadowBlur = 8 * d
+    g.beginPath(); wave.forEach((v, i) => { const x = i / 249 * W; i ? g.lineTo(x, y(v)) : g.moveTo(x, y(v)) }); g.stroke()
+    g.shadowBlur = 0
+    for (const i of peaks) {
+      const x = i / 249 * W, py = y(wave[i])
+      g.fillStyle = css('--volt'); g.shadowColor = css('--volt'); g.shadowBlur = 10 * d
+      g.beginPath(); g.arc(x, py, 4.5 * d, 0, 7); g.fill(); g.shadowBlur = 0
+      g.strokeStyle = css('--scope'); g.lineWidth = 1.5 * d; g.stroke()
+    }
+  } else {
+    g.fillStyle = css('--ink-3'); g.textAlign = 'center'; g.font = `${11 * d}px ${css('--mono')}`
+    g.fillText(running ? 'WAITING FOR MOTION…' : 'START A SET TO SEE LIVE MOTION', W / 2, H / 2 + 20 * d)
+  }
+}
+let peaks = []
+function pulse() { const n = $('gauge'); n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse') }
+
+function onMotion(e) {
+  if (!running || mode !== 'sensor') return
+  const lin = e.acceleration
+  const useRaw = !(lin && lin.x != null)
+  const a = useRaw ? e.accelerationIncludingGravity : lin
+  if (!a || a.x == null) return
+  if (!gotMotion) { gotMotion = true; rawMode = useRaw; counter.raw = useRaw }
+  if (!armed) return
+  const G = 9.80665
+  counter.push(performance.now() / 1000, a.x / G, a.y / G, a.z / G)
+  const axes = counter.axes
+  let best = 0
+  for (let i = 1; i < 3; i++) if (axes[i].energy > axes[best].energy) best = i
+  wave.push(axes[best].smooth)
+  if (wave.length > 250) { wave.shift(); peaks = peaks.map(i => i - 1).filter(i => i >= 0) }
+  if ($('tCount').textContent != counter.reps) {
+    $('tCount').textContent = counter.reps; lastRep = Date.now(); navigator.vibrate?.(30); say(counter.reps); pulse()
+    // Mark the highest point of the recent stretch as the counted peak.
+    const from = Math.max(0, wave.length - 75); let at = from
+    for (let i = from; i < wave.length; i++) if (wave[i] > wave[at]) at = i
+    peaks.push(at)
+  }
+}
+addEventListener('devicemotion', onMotion)
+
+async function start() {
+  if (!current) { toast('Pick an exercise first'); return go('coach') }
+  // iOS only allows this prompt from a tap, so ask once and reuse it for auto-started sets.
+  if (mode === 'sensor' && !motionGranted && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    try {
+      if (await DeviceMotionEvent.requestPermission() !== 'granted') { toast('Motion access denied. Using tap mode.'); setMode('tap') }
+      else motionGranted = true
+    } catch { toast('Motion access unavailable. Using tap mode.'); setMode('tap') }
+  }
+  cancelAutosave()
+  counter = new Counter(+th.value, +cd.value)
+  running = true; gotMotion = false; wave = []; peaks = []
+  // In sensor mode give the person time to strap the phone on before counting starts.
+  armed = mode !== 'sensor'
+  started = Date.now() + (armed ? 0 : COUNTDOWN * 1000); lastRep = started
+  $('tCount').textContent = '0'; $('tStatus').textContent = armed ? 'Tap each rep' : `Strap your phone on… ${COUNTDOWN}`
+  if (!armed) say('Strap your phone on')
+  $('tStart').disabled = true; $('tEnd').disabled = false; $('review').hidden = true; stopRest()
+  setMode(mode)
+  try { if (!wake || wake.released) wake = await navigator.wakeLock?.request('screen') } catch {}
+  tick = setInterval(() => {
+    if (!armed) {
+      const left = Math.ceil((started - Date.now()) / 1000)
+      if (!gotMotion && Date.now() > started - (COUNTDOWN - 2) * 1000) {
+        toast('No motion sensor found on this device. Switched to tap mode.')
+        armed = true; started = Date.now(); setMode('tap'); $('tStatus').textContent = 'Tap each rep'; return
+      }
+      if (left > 0) { $('tStatus').textContent = `Strap your phone on… ${left}`; return }
+      armed = true; lastRep = Date.now(); counter = new Counter(+th.value, +cd.value); counter.raw = rawMode
+      $('tStatus').textContent = 'Go! Counting with phone motion'; navigator.vibrate?.(200); beep(); say('Go')
+    }
+    const s = Math.floor((Date.now() - started) / 1000)
+    if (mode === 'sensor' && counter.reps > 0 && Date.now() - lastRep > IDLE_END * 1000) { $('tStatus').textContent = 'No reps for a while, set ended'; return end() }
+    $('tTimer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+    if (mode === 'sensor') drawWave()
+    if (mode === 'sensor' && !gotMotion && s >= 2) { toast('No motion sensor found on this device. Switched to tap mode.'); setMode('tap'); $('tStatus').textContent = 'Tap each rep' }
+    if (s >= 600) end()
+  }, 100)
+}
+function end() {
+  if (!running) return
+  running = false; armed = false; clearInterval(tick)
+  say(counter.reps ? `Set done. ${counter.reps} reps` : 'Set done')
+  // Keep the screen awake between sets of a hands-free session.
+  if (!(prefs.handsFree && prefs.queue.length)) { try { wake?.release() } catch {} }
+  $('tStart').disabled = false; $('tEnd').disabled = true; setMode(mode)
+  if (!$('tStatus').textContent.startsWith('No reps')) $('tStatus').textContent = 'Set ended'
+  const last = [...sets].reverse().find(s => s.exercise === current.name)
+  $('rReps').value = counter.reps || ''
+  $('rKg').value = last?.weight_kg ?? ''
+  $('rRpe').value = ''
+  $('review').hidden = false
+  $('review').scrollIntoView({behavior: 'smooth', block: 'center'})
+  navigator.vibrate?.([60, 60, 60])
+  if (prefs.handsFree && counter.reps > 0) startAutosave()
+}
+// Auto-save the reviewed set unless the person touches the review card.
+function startAutosave() {
+  let left = AUTOSAVE
+  const label = () => { $('rSave').textContent = `Save set · auto in ${left}s` }
+  label(); cancelAutosave(false)
+  autosaveTimer = setInterval(() => { if (--left <= 0) { cancelAutosave(); $('rSave').click() } else label() }, 1000)
+}
+function cancelAutosave(reset = true) {
+  clearInterval(autosaveTimer); autosaveTimer = null
+  if (reset) $('rSave').textContent = 'Save set'
+}
+for (const ev of ['pointerdown', 'focusin', 'keydown']) $('review').addEventListener(ev, e => { if (e.target !== $('rSave')) cancelAutosave() })
+$('tStart').onclick = start
+$('tEnd').onclick = end
+$('tapPad').onclick = () => { if (running) { counter.reps++; $('tCount').textContent = counter.reps; navigator.vibrate?.(20); pulse() } }
+addEventListener('keydown', e => { if (e.code === 'Space' && running && mode === 'tap' && !$('train').hidden) { e.preventDefault(); $('tapPad').click() } })
+
+function numberOrNull(v, min, max) { if (v === '') return null; const n = +v; return Number.isFinite(n) && n >= min && n <= max ? n : NaN }
+$('rSave').onclick = () => {
+  const reps = Math.round(+$('rReps').value), kg = numberOrNull($('rKg').value, 0, 1000), rpe = numberOrNull($('rRpe').value, 1, 10)
+  if (!(reps >= 1)) return toast('Enter the number of reps')
+  if (Number.isNaN(kg)) return toast('Weight must be 0 kg or more')
+  if (Number.isNaN(rpe) || (rpe != null && rpe * 2 % 1)) return toast('RPE is 1–10 in half steps')
+  sets.push({timestamp: new Date().toISOString(), exercise: current.name, reps, weight_kg: kg, rpe})
+  saveSets()
+  $('review').hidden = true; $('tCount').textContent = '0'; $('tStatus').textContent = 'Saved'
+  const q = prefs.queue[0]
+  if (q && q.name === current.name && ++q.done >= q.sets) {
+    prefs.queue.shift()
+    if (prefs.queue[0]) { setCurrent(lookup(prefs.queue[0].name)); toast('Next: ' + prefs.queue[0].name) } else toast('Session complete. Nice work.')
+  } else toast('Set saved')
+  savePrefs(); renderQueue(); startRest(+prefs.rest || 60)
+}
+$('rDiscard').onclick = () => { cancelAutosave(); $('review').hidden = true; $('tCount').textContent = '0' }
+
+// ---------- rest timer ----------
+let restEnd = 0, restTick = null
+function startRest(sec) {
+  restEnd = Date.now() + sec * 1000; $('rest').hidden = false
+  clearInterval(restTick); restTick = setInterval(renderRest, 250); renderRest()
+}
+function stopRest() { clearInterval(restTick); $('rest').hidden = true }
+function renderRest() {
+  const s = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000))
+  $('restTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  if (s === 0) {
+    stopRest(); beep(); navigator.vibrate?.([200, 100, 200])
+    // Hands-free: roll straight into the next set of the session.
+    if (prefs.handsFree && prefs.queue.length && current && !running) { toast('Next set: ' + current.name); say('Next set'); start() }
+    else toast('Rest over. Ready for the next set.')
+  }
+}
+function beep() {
+  try {
+    const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain()
+    o.frequency.value = 880; g.gain.value = 0.15; o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.25)
+  } catch {}
+}
+$('restSkip').onclick = stopRest
+$('restPlus').onclick = () => { restEnd += 15000; renderRest() }
+$('restMinus').onclick = () => { restEnd -= 15000; renderRest() }
+
+// ---------- session queue ----------
+function startRoutine(items) {
+  const known = items.filter(i => lookup(i.name))
+  if (!known.length) return toast('None of these exercises are in the catalog')
+  prefs.queue = known.map(i => ({name: i.name, sets: i.sets || 3, done: 0}))
+  savePrefs(); setCurrent(lookup(known[0].name)); renderQueue(); go('train')
+}
+function suggestName() {
+  const p = PRESETS.find(p => p[1].join() === prefs.muscles.join())
+  return p ? `${p[0]} day` : prefs.muscles.slice(0, 3).map(m => NAME[m]).join(' + ')
+}
+$('queueSave').onclick = () => myPlan.saveRoutine(prefs.queue, 'My routine')
+function addToQueue(r) { prefs.queue.push({name: r.name, sets: 3, done: 0}); savePrefs(); renderQueue() }
+function renderQueue() {
+  $('queueCard').hidden = !prefs.queue.length
+  $('queue').replaceChildren(...prefs.queue.map((q, i) => el('li', {className: current && q.name === current.name ? 'current' : ''},
+    el('div', {style: 'min-width:0'}, el('b', {textContent: q.name}), el('br'),
+      el('span', {className: 'prog', textContent: `${q.done} of ${q.sets} sets`}),
+      el('span', {className: 'dots'}, ...Array.from({length: q.sets}, (_, k) => el('i', {className: k < q.done ? 'on' : ''})))),
+    el('div', {className: 'acts'},
+      el('button', {className: 'ghost', textContent: 'Train', onclick: () => { prefs.queue.unshift(...prefs.queue.splice(i, 1)); setCurrent(lookup(q.name) || q); savePrefs(); renderQueue() }}),
+      el('button', {className: 'ghost danger', textContent: 'Remove', 'aria-label': 'Remove ' + q.name, onclick: () => { prefs.queue.splice(i, 1); savePrefs(); renderQueue() }})))))
+}
+$('queueClear').onclick = () => { prefs.queue = []; savePrefs(); renderQueue() }
+
+// ---------- log ----------
+const fmtDate = iso => new Date(iso).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})
+const volume = s => (s.weight_kg || 0) * s.reps
+function renderLog() {
+  const now = Date.now(), week = sets.filter(s => now - Date.parse(s.timestamp) < 7 * 864e5)
+  const days = new Set(sets.filter(s => now - Date.parse(s.timestamp) < 30 * 864e5).map(s => s.timestamp.slice(0, 10)))
+  $('stats').replaceChildren(...[['Sets this week', week.length], ['kg lifted this week', Math.round(week.reduce((a, s) => a + volume(s), 0)).toLocaleString()], ['Days trained (30 d)', days.size]]
+    .map(([k, v]) => el('div', {}, el('small', {textContent: k}), el('b', {textContent: v}))))
+  const body = $('history')
+  body.replaceChildren(...sets.map((s, i) => [s, i]).reverse().slice(0, 200).map(([s, i]) => el('tr', {},
+    el('td', {textContent: fmtDate(s.timestamp)}), el('td', {textContent: s.exercise}), el('td', {className: 'num', textContent: s.reps}),
+    el('td', {className: 'num', textContent: s.weight_kg ?? '–'}), el('td', {className: 'num', textContent: s.rpe ?? '–'}),
+    el('td', {}, el('button', {className: 'ghost danger', textContent: 'Delete', 'aria-label': 'Delete set', onclick: () => {
+      if (confirm(`Delete ${s.exercise}, ${s.reps} reps?`)) { sets.splice(i, 1); saveSets(); renderLog() }
+    }})))))
+  $('emptyLog').hidden = sets.length > 0
+  const best = {}
+  for (const s of sets) if (s.weight_kg > 0) {
+    const e1 = s.weight_kg * (1 + Math.min(s.reps, 12) / 30)
+    if (!best[s.exercise] || e1 > best[s.exercise].e1) best[s.exercise] = {e1, s}
+  }
+  const top = Object.entries(best).sort((a, b) => b[1].e1 - a[1].e1).slice(0, 8)
+  $('bests').replaceChildren(...(top.length ? top.map(([name, {e1, s}]) => el('li', {}, el('span', {textContent: name}),
+    el('span', {}, el('b', {textContent: Math.round(e1) + ' kg'}), el('small', {textContent: ` (${s.weight_kg} × ${s.reps})`}))))
+    : [el('li', {className: 'muted', textContent: 'Log a set with weight to see estimates.'})]))
+  drawChart(); renderRecovery(); renderShare()
+}
+function renderRecovery() {
+  const rec = recovery(sets, rows)
+  const names = ORDER.slice().sort((a, b) => (rec[a]?.pct ?? 100) - (rec[b]?.pct ?? 100))
+  $('recovery').replaceChildren(...names.map(m => {
+    const r = rec[m], pct = r?.pct ?? 100
+    const color = pct >= READY ? css('--volt') : pct >= 50 ? css('--cyan') : css('--crimson')
+    const meter = el('div', {className: 'meter'}, el('i', {style: `width:${pct}%;background:${color}`}))
+    return el('div', {className: 'rec'}, el('span', {textContent: NAME[m]}),
+      el('small', {style: `color:${color}`, textContent: !r ? 'fresh' : pct >= READY ? `${pct}% · ready` : `${pct}% · ~${r.readyIn} h`}), meter)
+  }))
+}
+$('trainRecovered').onclick = () => { prefs.muscles = recoveredMuscles(); savePrefs(); renderMuscles(); go('coach'); $('plan').scrollIntoView({block: 'center'}); seed = 1; plan() }
+function renderShare() {
+  const list = days(sets), sel = $('shareDay'), keep = sel.value
+  sel.replaceChildren(...list.map(([k, v]) => el('option', {value: k, textContent: new Date(v[0].timestamp).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'}) + ` · ${v.length} sets`})))
+  if (list.some(([k]) => k === keep)) sel.value = keep
+  const chosen = list.find(([k]) => k === sel.value)?.[1]
+  $('shareText').textContent = chosen ? summary(chosen) : 'Log a set to share a workout.'
+  for (const id of ['shareSummary', 'shareStrava']) $(id).disabled = !chosen
+}
+$('shareDay').onchange = renderShare
+const shareSets = () => days(sets).find(([k]) => k === $('shareDay').value)?.[1]
+$('shareSummary').onclick = async () => {
+  const r = await shareText(summary(shareSets()))
+  toast({shared: 'Shared', copied: 'Summary copied. Paste it anywhere.', failed: 'Could not share or copy on this browser'}[r] || 'Cancelled')
+}
+$('shareStrava').onclick = async () => {
+  const daySets = shareSets()
+  const r = await deliver(`repwave-${$('shareDay').value}.tcx`, tcx(daySets), 'application/vnd.garmin.tcx+xml')
+  if (r !== 'cancelled') toast('Upload this file on Strava, then set the sport to Weight Training')
+}
+function drawChart() {
+  const c = $('chart'); sizeCanvas(c)
+  const g = c.getContext('2d'), W = c.width, H = c.height, d = devicePixelRatio || 1
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const bins = Array.from({length: 14}, (_, i) => ({day: new Date(today - (13 - i) * 864e5), v: 0}))
+  for (const s of sets) {
+    const t = new Date(s.timestamp); t.setHours(0, 0, 0, 0)
+    const i = 13 - Math.round((today - t) / 864e5)
+    if (i >= 0 && i < 14) bins[i].v += volume(s)
+  }
+  const max = Math.max(...bins.map(b => b.v), 1), pad = 18 * d, bw = W / 14
+  g.clearRect(0, 0, W, H)
+  g.font = `${10 * d}px ${css('--mono')}`; g.textAlign = 'center'
+  bins.forEach((b, i) => {
+    const h = (H - pad * 2) * b.v / max
+    g.fillStyle = !b.v ? css('--line') : i === 13 ? css('--volt') : css('--cyan')
+    g.beginPath(); g.roundRect(i * bw + bw * 0.18, H - pad - Math.max(h, 2 * d), bw * 0.64, Math.max(h, 2 * d), 3 * d); g.fill()
+    if (i % 2 === 1 || i === 13) { g.fillStyle = css('--ink-3'); g.fillText(b.day.getDate(), i * bw + bw / 2, H - 4 * d) }
+  })
+  g.fillStyle = css('--ink-3'); g.textAlign = 'left'; g.fillText(Math.round(max).toLocaleString() + ' kg', 2 * d, 12 * d)
+}
+addEventListener('resize', () => { if (!$('log').hidden) drawChart(); sizeCanvas($('wave')) })
+
+$('names').append(...rows.map(r => el('option', {value: r.name})))
+$('mAdd').onclick = () => {
+  const name = $('mName').value.trim(), reps = Math.round(+$('mReps').value)
+  const kg = numberOrNull($('mKg').value, 0, 1000), rpe = numberOrNull($('mRpe').value, 1, 10)
+  if (!name) return toast('Enter an exercise')
+  if (!(reps >= 1)) return toast('Enter the number of reps')
+  if (Number.isNaN(kg) || Number.isNaN(rpe) || (rpe != null && rpe * 2 % 1)) return toast('Check weight and RPE (1–10 in half steps)')
+  sets.push({timestamp: new Date().toISOString(), exercise: name, reps, weight_kg: kg, rpe})
+  saveSets(); renderLog(); $('mReps').value = ''; toast('Set added')
+}
+
+// CSV in the shared five-column format (see sample.csv)
+const cell = v => v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v)
+$('exportCsv').onclick = () => {
+  if (!sets.length) return toast('Nothing to export yet')
+  const csv = 'timestamp,exercise,reps,weight_kg,rpe\n' + sets.map(s => [s.timestamp, s.exercise, s.reps, s.weight_kg, s.rpe].map(cell).join(',')).join('\n') + '\n'
+  const a = el('a', {href: URL.createObjectURL(new Blob([csv], {type: 'text/csv'})), download: 'workout.csv'})
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+function parseCsv(text) {
+  const out = []; let row = [], f = '', q = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (q) { if (ch === '"' && text[i + 1] === '"') { f += '"'; i++ } else if (ch === '"') q = false; else f += ch }
+    else if (ch === '"') q = true
+    else if (ch === ',') { row.push(f); f = '' }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); out.push(row); row = []; f = '' }
+    else f += ch
+  }
+  if (f || row.length) { row.push(f); out.push(row) }
+  return out
+}
+$('importCsv').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''
+  if (!file) return
+  const lines = parseCsv(await file.text())
+  if (lines[0]?.join(',').trim() !== 'timestamp,exercise,reps,weight_kg,rpe') return toast('Expected columns: timestamp,exercise,reps,weight_kg,rpe')
+  const seen = new Set(sets.map(s => s.timestamp + s.exercise)); let added = 0, bad = 0
+  for (const [timestamp, exercise, reps, kg, rpe] of lines.slice(1)) {
+    if (!timestamp) continue
+    const s = {timestamp, exercise, reps: +reps, weight_kg: kg === '' ? null : +kg, rpe: rpe === '' || rpe == null ? null : +rpe}
+    if (isNaN(Date.parse(timestamp)) || !exercise || !(s.reps >= 1) || Number.isNaN(s.weight_kg) || Number.isNaN(s.rpe)) { bad++; continue }
+    if (seen.has(timestamp + exercise)) continue
+    seen.add(timestamp + exercise); sets.push(s); added++
+  }
+  sets.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
+  saveSets(); renderLog(); toast(`Imported ${added} sets${bad ? `, skipped ${bad} invalid rows` : ''}`)
+}
+
+// ---------- boot ----------
+const myPlan = initPlan({$, el, toast, rows, startRoutine, train: () => go('train')})
+if (current) setCurrent(current); else { th.value = 0.25; cd.value = 0.9; syncSliders(); setMode(mode) }
+renderQueue()
+go(location.hash.slice(1))
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {})

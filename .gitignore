@@ -19,3 +19,5 @@ local.properties
 __pycache__/
 node_modules/
 .DS_Store
+Apple/Watch/Info.plist
+Apple/Watch/Watch.entitlements

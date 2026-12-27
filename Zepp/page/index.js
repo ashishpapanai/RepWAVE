@@ -4,7 +4,9 @@ import { localStorage } from '@zos/storage'
 import rows from './catalog'
 import { Counter } from './counter'
 
-let elements=[], index=Number(localStorage.getItem('selected','0')), sensor, counter, started, count
+// A set ends by itself 8 s after the last rep and the review saves itself after 5 s unless a button is pressed.
+const IDLE_END=8000, AUTOSAVE=5
+let elements=[], index=Number(localStorage.getItem('selected','0')), sensor, counter, started, count, lastRep, timer
 if (!rows[index]) index=0
 function clear(){
   elements.forEach(w=>ui.deleteWidget(w))
@@ -53,10 +55,14 @@ function sample(){
   counter.push(Date.now()/1000,a.x/980.665,a.y/980.665,a.z/980.665)
   if(count!==counter.reps){
     count=counter.reps
+    lastRep=Date.now()
     elements[1].setProperty(ui.prop.TEXT,''+count)
   }
+  if(count>0 && Date.now()-lastRep>IDLE_END)review(true)
 }
+function cancel(){ if(timer){clearTimeout(timer); timer=null} }
 function stop(){
+  cancel()
   if(sensor){sensor.offChange(sample); sensor.stop(); sensor=null}
 }
 function start(){
@@ -66,7 +72,7 @@ function start(){
   if(rows[index][3]==='manual'){
     clear()
     text('Wrist motion may be unreliable.',58,100)
-    button('Manual set',91,168,284,review)
+    button('Manual set',91,168,284,()=>review(false))
     button('Try sensor anyway',91,236,284,record)
     button('Back',143,310,180,home)
     return
@@ -77,31 +83,44 @@ function record(){
   clear()
   text(rows[index][0],65,98,22)
   text('0',162,110,70)
-  button('End set',120,290,226,review)
+  button('End set',120,290,226,()=>review(true))
   counter=new Counter(rows[index][1],rows[index][2])
+  lastRep=Date.now()
   counter.raw=true
   try {
     sensor=new Accelerometer()
     sensor.setFreqMode(FREQ_MODE_HIGH)
     sensor.onChange(sample)
     sensor.start()
-  } catch(e){ review() }
+  } catch(e){ review(false) }
 }
-function review(){
+function review(sensed){
   stop()
   clear()
-  text('Confirm reps',50,55)
+  const title=text('Confirm reps',50,55)
   const value=text(''+count,105,78,50)
-  function change(n){count=Math.max(0,count+n);value.setProperty(ui.prop.TEXT,''+count)}
-  button('−1',77,190,146,()=>change(-1))
-  button('+1',243,190,146,()=>change(1))
-  button('Save',106,264,254,()=>{
+  function change(n){cancel();title.setProperty(ui.prop.TEXT,'Confirm reps');count=Math.max(0,count+n);value.setProperty(ui.prop.TEXT,''+count)}
+  function save(){
+    cancel()
     if(!count)return
     const list=history()
     list.unshift({timestamp:started,exercise:rows[index][0],reps:count,weight_kg:null,rpe:null})
     localStorage.setItem('sets',JSON.stringify(list.slice(0,30)))
     home()
-  })
-  button('Discard',143,334,180,home)
+  }
+  button('−1',77,190,146,()=>change(-1))
+  button('+1',243,190,146,()=>change(1))
+  button('Save',106,264,254,save)
+  button('Discard',143,334,180,()=>{cancel();home()})
+  // Sensor sets save themselves; pressing −1/+1 or Discard stops the countdown.
+  if(sensed===true && count>0){
+    let left=AUTOSAVE
+    const tick=()=>{
+      if(left<=0)return save()
+      title.setProperty(ui.prop.TEXT,'Saving in '+left--+' s')
+      timer=setTimeout(tick,1000)
+    }
+    tick()
+  }
 }
 Page({build(){home()},onDestroy(){stop()}})

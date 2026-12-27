@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import CoreMotion
 import HealthKit
+import WatchKit
 
 final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
     enum Phase { case ready, starting, recording, review }
@@ -9,6 +10,9 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
     @Published var reps = 0
     @Published var message = ""
     var startDate = Date()
+    /// A set ends by itself this long after the last counted rep, so nobody has to tap End set.
+    static let idleEnd: TimeInterval = 8
+    private var lastRep = Date()
     private let health = HKHealthStore()
     private let motion = CMMotionManager()
     private var workout: HKWorkoutSession?
@@ -55,6 +59,7 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
     private func capture() {
         phase = .recording
         startDate = Date()
+        lastRep = startDate
         motion.deviceMotionUpdateInterval = 0.02
         let token = attempt
         motion.startDeviceMotionUpdates(to: .main) { [weak self] data, error in
@@ -66,7 +71,16 @@ final class Recorder: NSObject, ObservableObject, HKWorkoutSessionDelegate {
             let a = data.userAcceleration
             let g = data.rotationRate
             self.detector.push(data.timestamp, a.x, a.y, a.z)
-            if self.reps != self.detector.reps { self.reps = self.detector.reps }
+            if self.reps != self.detector.reps {
+                self.reps = self.detector.reps
+                self.lastRep = Date()
+                WKInterfaceDevice.current().play(.click)
+            }
+            if self.reps > 0 && Date().timeIntervalSince(self.lastRep) >= Recorder.idleEnd {
+                WKInterfaceDevice.current().play(.stop)
+                self.finish("Set ended after \(Int(Recorder.idleEnd)) s without a rep")
+                return
+            }
             self.samples += "\(data.timestamp),\(a.x),\(a.y),\(a.z),\(g.x),\(g.y),\(g.z)\n"
             if Date().timeIntervalSince(self.startDate) >= 600 { self.finish("10 minute set limit") }
         }

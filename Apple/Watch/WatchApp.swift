@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 @main
 struct RepwaveWatch: App {
@@ -38,6 +39,11 @@ struct SetScreen: View {
     @State private var rpe = 8.0
     @State private var experiment = false
     @State private var threshold: Double
+    /// Seconds left before the reviewed set saves itself; 0 means auto-save is off or was cancelled.
+    @State private var autoSave = 0
+    /// Seconds left of rest before the next set starts by itself; nil when not resting.
+    @State private var rest: Int?
+    @AppStorage("restSeconds") private var restSeconds = 60
     private let lift: Lift?
     init(exercise: Exercise) {
         self.exercise = exercise
@@ -52,6 +58,12 @@ struct SetScreen: View {
                 if !recorder.message.isEmpty { Text(recorder.message).foregroundStyle(.yellow) }
                 switch recorder.phase {
                 case .ready:
+                    if let rest {
+                        Text("Rest").font(.caption)
+                        Text(String(format: "%d:%02d", rest / 60, rest % 60)).font(.system(size: 40, weight: .bold, design: .monospaced))
+                        Button("Start now") { self.rest = nil; begin() }.tint(.green)
+                        Button("Stop session") { self.rest = nil }
+                    } else {
                     Text(exercise.cue)
                     if let lift { Text(lift.motion) }
                     if lift?.profile == "manual" {
@@ -59,10 +71,11 @@ struct SetScreen: View {
                     }
                     if lift?.profile != "manual" || experiment {
                     Adjustment("Peak \(threshold.formatted()) g", value: $threshold, in: 0.05...1, step: 0.05)
-                    Button("Start set") { Task { await recorder.start(threshold: threshold, cooldown: lift?.cooldown ?? 0.8) } }
+                    Button("Start set") { begin() }
                         .tint(.green)
                     }
                     Button("Log manually") { recorder.manualSet() }
+                    }
                 case .starting:
                     ProgressView()
                     Button("Cancel") { recorder.finish() }
@@ -71,17 +84,62 @@ struct SetScreen: View {
                     Text(recorder.startDate, style: .timer)
                     Button("End set") { recorder.finish() }.tint(.orange)
                 case .review:
-                    Adjustment("\(recorder.reps) reps", value: $recorder.reps, in: 0...999, step: 1)
-                    Adjustment("\(kg.formatted()) kg", value: $kg, in: 0...1000, step: 0.5)
-                    Adjustment("RPE \(rpe.formatted())", value: $rpe, in: 1...10, step: 0.5)
-                    Button("Save set") {
-                        recorder.save(to: library, exercise: exercise.name, kg: kg, effort: rpe)
-                    }.disabled(recorder.reps == 0).tint(.green)
-                    Button("Discard", role: .destructive) { recorder.finish() }
+                    Adjustment("\(recorder.reps) reps", value: $recorder.reps, in: 0...999, step: 1) { autoSave = 0 }
+                    Adjustment("\(kg.formatted()) kg", value: $kg, in: 0...1000, step: 0.5) { autoSave = 0 }
+                    Adjustment("RPE \(rpe.formatted())", value: $rpe, in: 1...10, step: 0.5) { autoSave = 0 }
+                    Button(autoSave > 0 ? "Save set · \(autoSave)" : "Save set") { save(resting: true) }
+                        .disabled(recorder.reps == 0).tint(.green)
+                    Button("Discard", role: .destructive) { autoSave = 0; recorder.finish() }
                 }
             }
         }.navigationTitle(exercise.name)
          .navigationBarBackButtonHidden(recorder.phase != .ready)
+         .task(id: recorder.phase) { await review() }
+         .task(id: rest == nil) { await resting() }
+    }
+
+    private func begin() {
+        Task { await recorder.start(threshold: threshold, cooldown: lift?.cooldown ?? 0.8) }
+    }
+
+    private func save(resting: Bool) {
+        autoSave = 0
+        let sensed = recorder.message.hasPrefix("Set ended") || recorder.message.isEmpty
+        recorder.save(to: library, exercise: exercise.name, kg: kg, effort: rpe)
+        if resting && sensed && recorder.phase == .ready { rest = restSeconds }
+    }
+
+    /// Carries kg and RPE over from the last set of this exercise, then saves after 5 s unless the
+    /// wearer adjusts something. The first set of an exercise waits for a tap, so a guessed RPE is never saved.
+    private func review() async {
+        guard recorder.phase == .review else { autoSave = 0; return }
+        guard let last = library.entries.first(where: { $0.exercise == exercise.name }) else { return }
+        kg = last.weight_kg
+        rpe = last.rpe
+        guard recorder.reps > 0 else { return }
+        autoSave = 5
+        while autoSave > 0 {
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled || autoSave == 0 || recorder.phase != .review { return }
+            autoSave -= 1
+        }
+        save(resting: true)
+    }
+
+    /// Counts the rest down, then starts the next set without a tap.
+    private func resting() async {
+        while let left = rest {
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled || rest == nil { return }
+            if left <= 1 {
+                rest = nil
+                WKInterfaceDevice.current().play(.start)
+                begin()
+                return
+            }
+            rest = left - 1
+            if left - 1 == 3 { WKInterfaceDevice.current().play(.notification) }
+        }
     }
 }
 
@@ -90,21 +148,23 @@ private struct Adjustment<T: Comparable & AdditiveArithmetic>: View {
     @Binding var value: T
     let range: ClosedRange<T>
     let step: T
+    let touched: () -> Void
 
-    init(_ title: String, value: Binding<T>, in range: ClosedRange<T>, step: T) {
+    init(_ title: String, value: Binding<T>, in range: ClosedRange<T>, step: T, touched: @escaping () -> Void = {}) {
         self.title = title
         self._value = value
         self.range = range
         self.step = step
+        self.touched = touched
     }
 
     var body: some View {
         VStack {
             Text(title)
             HStack {
-                Button("−") { value = max(range.lowerBound, value - step) }
+                Button("−") { touched(); value = max(range.lowerBound, value - step) }
                     .disabled(value <= range.lowerBound)
-                Button("+") { value = min(range.upperBound, value + step) }
+                Button("+") { touched(); value = min(range.upperBound, value + step) }
                     .disabled(value >= range.upperBound)
             }
         }
