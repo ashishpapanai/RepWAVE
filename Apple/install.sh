@@ -41,7 +41,7 @@ prefix=${APP_PREFIX:-dev.repwave.$(echo "$team" | tr 'A-Z' 'a-z')}
 # matching older Xcode for the watch step. Install it next to the current one, e.g.
 # /Applications/Xcode-26.6.app, or point WATCH_XCODE at it. The iPhone still uses the default Xcode.
 watch_dev=""
-wx=${WATCH_XCODE:-$(ls -d /Applications/Xcode-26*.app 2>/dev/null | sort -V | tail -1)}
+wx=${WATCH_XCODE:-$( (ls -d /Applications/Xcode-26*.app 2>/dev/null || true) | sort -V | tail -1)}
 [ -n "$wx" ] && [ -d "$wx/Contents/Developer" ] && watch_dev="$wx/Contents/Developer" && echo "Using $(basename "$wx") for the Apple Watch"
 wrun() { if [ -n "$watch_dev" ]; then DEVELOPER_DIR="$watch_dev" "$@"; else "$@"; fi; }
 
