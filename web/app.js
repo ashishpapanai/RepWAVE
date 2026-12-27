@@ -1031,6 +1031,8 @@ const fmtHours = h => `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padS
 // dismissible note with a link to chip in. Hidden for good once dismissed or tapped, and never shown
 // if no support link is configured.
 const native = !!window.Capacitor?.isNativePlatform?.()
+// Inside the Android app, website links (About, Simulator, Docs) don't belong; keep the catalog.
+if (native) document.querySelectorAll('header nav a').forEach(a => { if (!/Directory/.test(a.getAttribute('href'))) a.remove() })
 function renderSupport() {
   const url = config.supportUrl, seen = localStorage.getItem('repwave.support')
   $('hSupport').hidden = !url || !!seen || sets.length < 20
