@@ -41,7 +41,7 @@
 ## Price
 
 - **Free:** the web app, and building any of the apps yourself from this repository.
-- **App Store and Google Play (planned):** we may charge about €5 once, to help cover our costs. That would include one year of free updates. No subscription.
+- **App Store and Google Play (planned):** €4.99 once, to help cover our costs. All updates included. No subscription.
 
 ## Learn more
 
