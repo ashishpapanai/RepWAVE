@@ -135,6 +135,7 @@ enum StravaLog {
 }
 
 extension WorkoutSession {
+    /// In UTC, so it can be a day off, but workouts already posted are remembered by it: don't change it.
     var stravaKey: String { day.formatted(.iso8601.year().month().day()) }
     var waitsForStrava: Bool { !StravaLog.finished(stravaKey) && !StravaLog.skipped(stravaKey) }
     func stravaPost(calories: WorkoutCalories?, image: UIImage?) -> StravaPoster.Post {

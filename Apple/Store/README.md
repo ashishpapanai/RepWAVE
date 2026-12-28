@@ -96,5 +96,5 @@ Rep counting is an estimate and works better for some exercises, such as curls a
 ## Screenshots
 
 - **Apple Watch:** ready in `screenshots/` (368 × 448).
-- **iPhone:** still needed, at least one at 6.9-inch (1320 × 2868) or 6.5-inch (1284 × 2778 or 1242 × 2688) size.
-  Suggested: Home, Coach plan, Exercises, a workout with its muscle map, Catalog.
+- **iPhone:** ready in `screenshots/` (6.9-inch, 1320 × 2868), numbered in upload order. Taken in the simulator with
+  made-up workouts.

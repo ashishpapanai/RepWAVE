@@ -161,7 +161,7 @@ extension WorkoutSession {
 
     /// The FIT file in a temporary place, for the share sheet.
     func fitFile(calories: WorkoutCalories? = nil) -> URL? {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("RepWave \(day.formatted(.iso8601.year().month().day())).fit")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("RepWave \(day.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())).fit")
         return (try? fit(calories: calories).write(to: url, options: .atomic)) != nil ? url : nil
     }
 }

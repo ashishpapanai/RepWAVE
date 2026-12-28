@@ -285,7 +285,7 @@ struct History: View {
         .sheet(isPresented: $postingAll) { StravaAllSheet(workouts: WorkoutSession.group(library.entries).filter(\.waitsForStrava)).interactiveDismissDisabled() }
         #endif
         .fileExporter(isPresented: $backingUp, document: Backup(entries: library.entries, exercises: library.exercises),
-                      contentType: .json, defaultFilename: "RepWave backup \(Date.now.formatted(.iso8601.year().month().day()))") { r in
+                      contentType: .json, defaultFilename: "RepWave backup \(Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()))") { r in
             note = (try? r.get()) != nil ? "Backup saved." : "Backup wasn't saved."
         }
         .fileImporter(isPresented: $restoring, allowedContentTypes: [.json]) { r in
