@@ -65,41 +65,45 @@ struct WorkoutSession: Identifiable {
         return text + "\nTracked with RepWave"
     }
 
-    /// A Garmin TCX file that Strava's upload page (strava.com/upload) accepts: time and the summary,
-    /// with average heart rate at each set when the watch measured it. Same format as web/share.js.
-    var tcx: String {
-        let iso = ISO8601DateFormatter()
-        let end = max(self.end, start.addingTimeInterval(300))
-        func esc(_ t: String) -> String { t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;") }
-        var points = "          <Trackpoint><Time>\(iso.string(from: start))</Time><DistanceMeters>0</DistanceMeters></Trackpoint>\n"
-        for s in sets { if let hr = s.hr_avg { points += "          <Trackpoint><Time>\(iso.string(from: s.timestamp))</Time><DistanceMeters>0</DistanceMeters><HeartRateBpm><Value>\(Int(hr))</Value></HeartRateBpm></Trackpoint>\n" } }
-        points += "          <Trackpoint><Time>\(iso.string(from: end))</Time><DistanceMeters>0</DistanceMeters></Trackpoint>\n"
-        return """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
-          <Activities>
-            <Activity Sport="Other">
-              <Id>\(iso.string(from: start))</Id>
-              <Lap StartTime="\(iso.string(from: start))">
-                <TotalTimeSeconds>\(Int(end.timeIntervalSince(start)))</TotalTimeSeconds>
-                <DistanceMeters>0</DistanceMeters>
-                <Calories>0</Calories>
-                <Intensity>Active</Intensity>
-                <TriggerMethod>Manual</TriggerMethod>
-                <Track>
-        \(points)        </Track>
-              </Lap>
-              <Notes>\(esc(summary))</Notes>
-            </Activity>
-          </Activities>
-        </TrainingCenterDatabase>
-
-        """
+    /// Main muscle groups, most-worked first: at most three, for a title.
+    var topMuscles: [String] {
+        let groups = ["lats": "Back", "middle back": "Back", "lower back": "Back", "traps": "Back", "quadriceps": "Legs", "hamstrings": "Legs",
+                      "glutes": "Legs", "calves": "Legs", "adductors": "Legs", "abductors": "Legs"]
+        var best: [String: Double] = [:]
+        for (m, v) in muscleLoad where v >= 0.5 { let g = groups[m] ?? BodyFigure.label(m); best[g] = max(best[g] ?? 0, v) }
+        return best.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(3).map(\.key)
     }
 
-    /// The TCX written to a temporary file, ready for the share sheet.
-    var tcxFile: URL? {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("RepWave \(day.formatted(.iso8601.year().month().day())).tcx")
-        return (try? tcx.write(to: url, atomically: true, encoding: .utf8)) != nil ? url : nil
+    /// "Wednesday Afternoon: Chest, Shoulders & Triceps"
+    var stravaTitle: String {
+        let hour = Calendar.current.component(.hour, from: start), m = topMuscles
+        let when = start.formatted(Date.FormatStyle(locale: Locale(identifier: "en")).weekday(.wide)) + (hour < 12 ? " Morning" : hour < 17 ? " Afternoon" : " Evening")
+        guard let last = m.last else { return when + " Strength" }
+        return when + ": " + (m.count == 1 ? last : m.dropLast().joined(separator: ", ") + " & " + last)
+    }
+
+    /// The Strava description: totals, then every exercise set by set.
+    func stravaText(calories: WorkoutCalories?) -> String {
+        var top: [String] = []
+        if volume > 0 { top.append("TVL: \(volume.formatted()) kg") }
+        top.append("Duration: " + (minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"))
+        if let c = calories { top.append("Calories: \(c.estimated ? "~" : "")\(c.kcal)") }
+        let beats = sets.compactMap(\.hr_avg)
+        if !beats.isEmpty {
+            let peak = (sets.compactMap(\.hr_max) + beats).max()!
+            top.append("Heart rate: avg \(Int((beats.reduce(0, +) / Double(beats.count)).rounded())), max \(Int(peak.rounded())) bpm")
+        }
+        top.append("Exercises: \(exercises.count)")
+        if !topMuscles.isEmpty { top.append("Muscles: " + topMuscles.joined(separator: ", ")) }
+        let list = exercises.map { e -> String in
+            var n = 0
+            return ([e.name] + e.sets.map { s in
+                let what = "\(s.reps) reps" + (s.weight_kg > 0 ? " x \(s.weight_kg.formatted()) kg" : "")
+                if s.warmup == true { return "Warm-up: " + what }
+                n += 1
+                return "Set \(n): " + what
+            }).joined(separator: "\n")
+        }
+        return ([top.joined(separator: "\n")] + list + ["Tracked with RepWave"]).joined(separator: "\n\n")
     }
 }

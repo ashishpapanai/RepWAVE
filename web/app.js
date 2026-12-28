@@ -3,7 +3,9 @@ import {find, rows, details} from './search.js'
 import * as ai from './coach.js'
 import {initPlan} from './plan.js'
 import {recovery, READY} from './recovery.js'
-import {days, summary, tcx, deliver, shareText} from './share.js'
+import {days, summary, tcx, deliver, shareText, nativeShare, base64} from './share.js'
+import {fitFile, exerciseCodes, nearest} from './fit.js'
+import {topMuscles, title as postTitle, text as postText, calories as burned, postLog} from './post.js'
 import {readiness as heartReadiness, advice as heartAdvice, sleep as sleepReadiness, outsideSets, ACTIVITY_NAME} from './hrv.js'
 import * as setHr from './sethr.js'
 import * as prog from './progress.js'
@@ -480,7 +482,7 @@ $('shuffle').onclick = () => { seed = (Date.now() & 0xffff) + 7; plan() }
 
 // ---------- train ----------
 const lookup = name => rows.find(r => r.name === name) || rows.find(r => r.name.toLowerCase() === String(name).toLowerCase())
-const loadOf = list => muscleLoad(list, lookup)
+const loadOf = list => muscleLoad(list, name => lookup(name) || nearest(name, rows))
 const chartOf = list => muscleChart(loadOf(list), bodyLabel)
 let current = prefs.current && lookup(prefs.current) || null
 let mode = prefs.mode
@@ -957,31 +959,150 @@ function renderShare() {
   if (list.some(([k]) => k === keep)) sel.value = keep
   const chosen = list.find(([k]) => k === sel.value)?.[1]
   $('shareText').textContent = chosen ? summary(chosen, chartOf(chosen)) : 'Log a set to share a workout.'
-  for (const id of ['shareImage', 'shareSummary', 'shareStrava', 'stravaUpload']) $(id).disabled = !chosen
-  renderStrava()
+  for (const id of ['shareImage', 'shareSummary', 'shareStrava', 'stravaUpload', 'stravaPost', 'savePicture']) $(id).disabled = !chosen
+  renderStrava(); renderPosts()
 }
 $('shareDay').onchange = renderShare
 const shareSets = () => days(sets).find(([k]) => k === $('shareDay').value)?.[1]
+const musclesOf = list => topMuscles(loadOf(list), bodyLabel)
+const picture = (list, o) => drawCard(list, {load: loadOf(list), muscles: musclesOf(list), ...o})
 // Story-sized picture for Instagram, X, WhatsApp… through the share sheet; downloads on desktop.
 $('shareImage').onclick = async () => {
   const daySets = shareSets(); if (!daySets) return
-  const blob = await drawCard(daySets, {icon: 'web/icon-512.png', load: loadOf(daySets), label: bodyLabel})
-  const file = new File([blob], `repwave-${$('shareDay').value}.png`, {type: 'image/png'})
   try {
-    if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], text: summary(daySets, chartOf(daySets))}); return }
-  } catch (e) { if (e.name === 'AbortError') return }
-  const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(file), download: file.name})
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  toast('Image saved. Post it anywhere, e.g. as an Instagram story.')
+    const r = await deliver(`repwave-${$('shareDay').value}.png`, await picture(daySets), 'image/png', summary(daySets, chartOf(daySets)))
+    if (r === 'saved' || r === 'downloaded') toast('Image saved. Post it anywhere, e.g. as an Instagram story.')
+  } catch (e) { toast(e.message || 'Couldn’t share the picture') }
 }
 $('shareSummary').onclick = async () => {
   const r = await shareText(summary(shareSets(), chartOf(shareSets())))
   toast({shared: 'Shared', copied: 'Summary copied. Paste it anywhere.', failed: 'Could not share or copy on this browser'}[r] || 'Cancelled')
 }
+// The workout as a .fit file: Strava fills in its own exercise log from it.
+let codes = null
+async function workoutFile(daySets) {
+  codes ||= exerciseCodes(await (await fetch('Apple/Phone/FitExercises.json')).json(), rows)
+  const list = [...daySets].sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+  return fitFile(list, codes, {kcal: kcalOf(sessions(list)[0])})
+}
+const kcalOf = w => burned(w.minutes, bodyweights().at(-1)?.kg || prefs.profile?.bw)
 $('shareStrava').onclick = async () => {
-  const daySets = shareSets()
-  const r = await deliver(`repwave-${$('shareDay').value}.tcx`, tcx(daySets, chartOf(daySets)), 'application/vnd.garmin.tcx+xml')
-  if (r !== 'cancelled') toast('Saved. Open strava.com/upload, choose the file and set the sport to Weight Training.')
+  try {
+    const r = await deliver(`repwave-${$('shareDay').value}.fit`, await workoutFile(shareSets()), 'application/octet-stream')
+    if (r !== 'cancelled') toast(nativeShare() ? 'Workout file shared' : 'Saved. Open strava.com/upload and choose the file.')
+  } catch (e) { toast(e.message || 'Couldn’t make the workout file') }
+}
+
+// ---------- post to Strava (Android app) ----------
+// Same screens as the iPhone app (Apple/Phone/Strava.swift). The app's plugin drives Strava's website.
+const POST = nativeShare(), posts = postLog(localStorage)
+const inApp = !!window.Capacitor?.isNativePlatform?.()
+for (const id of ['stravaPost', 'savePicture', 'postNote']) $(id).hidden = !POST
+$('postOld').hidden = !inApp || !!POST
+for (const id of ['stravaHow', 'stravaUploadPage']) $(id).hidden = inApp
+for (const id of ['shareStrava', 'shareImage']) $(id).hidden = inApp && !POST
+const waitingPosts = () => POST ? sessions(sets).filter(w => posts.waiting(w.day)) : []
+function renderPosts() {
+  const n = waitingPosts().length
+  $('postAll').hidden = !n; $('postAll').textContent = `Post all to Strava (${n})`
+}
+$('savePicture').onclick = async () => {
+  const daySets = shareSets(); if (!daySets) return
+  try { await POST.savePicture({name: `repwave-${$('shareDay').value}.png`, type: 'image/png', data: await base64(await picture(daySets))}); toast('Saved to Photos') }
+  catch (e) { toast(e.message || 'Couldn’t save the picture') }
+}
+const listOf = w => w.exercises.flatMap(e => e.sets).sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+async function postOf(w) {
+  const list = listOf(w), m = musclesOf(list)
+  return {key: w.day, title: postTitle(w, m), text: postText(w, m, kcalOf(w)), file: await base64(new Blob([await workoutFile(list)])),
+    photo: await picture(list, {height: 1350, type: 'image/jpeg'})}
+}
+let postRun = 0   // changes when the dialog closes, so a stopped post doesn't draw into it
+const postView = (cls, ...kids) => { $('postBody').className = cls; $('postBody').replaceChildren(...kids.filter(Boolean)) }
+const say2 = (t, small) => el('p', {textContent: t, className: small ? 'muted' : '', style: small ? 'font-size:13px' : ''})
+const orange = (t, onclick) => el('button', {className: 'strava-btn', textContent: t, onclick})
+const plain = (t, onclick) => el('button', {className: 'ghost', textContent: t, onclick})
+const LIMIT = 'Strava only takes a certain number of uploads a day. Try again in about 24 hours; trying sooner may use up more of them.'
+const PRIVACY = 'Uses your default Strava privacy setting.'
+POST?.addListener('stravaActivity', e => posts.save(e.key, e.id))
+POST?.addListener('stravaStep', e => { const s = $('postStep'); if (s) s.textContent = e.text })
+const send = async (p, more = {}) => POST.post({...p, photo: await base64(p.photo), activity: posts.posted(p.key) || undefined, ...more})
+function closePost() { postRun++; $('postDlg').close(); POST.finish().catch(() => {}); renderPosts() }
+$('postClose').onclick = closePost
+$('postDlg').addEventListener('cancel', e => { e.preventDefault(); closePost() })
+
+$('stravaPost').onclick = async () => {
+  const w = sessions(sets).find(x => x.day === $('shareDay').value); if (!w) return
+  const run = ++postRun
+  let p; try { p = await postOf(w) } catch (e) { return toast(e.message || 'Couldn’t prepare the post') }
+  const photoUrl = URL.createObjectURL(p.photo)
+  $('postTitle').textContent = 'Strava'; $('postClose').textContent = 'Close'
+  const review = problem => {
+    const go = orange(posts.posted(w.day) ? 'Update on Strava' : 'Post to Strava', go2)
+    const name = el('textarea', {rows: 2, value: p.title, oninput: () => { p.title = name.value; go.disabled = !name.value.trim() }}), old = posts.posted(w.day)
+    postView('', problem && el('p', {textContent: problem, style: 'color:var(--red)'}), el('label', {}, 'Title', name), el('label', {}, 'Description'), el('pre', {textContent: p.text}),
+      el('img', {src: photoUrl, alt: 'Workout picture'}),
+      go,
+      say2(old ? 'Updating changes the title, description and picture. To fill in Strava’s exercise log, delete the activity on Strava, then post again.' : PRIVACY, true),
+      old && plain('I deleted it, post as new', () => { posts.save(w.day, null); review() }))
+  }
+  const go2 = async () => {
+    p.title = p.title.trim()
+    postView('busy', el('h3', {id: 'postStep', textContent: 'Opening Strava…'}), say2('Keep this screen open.', true))
+    let r; try { r = await send(p) } catch (e) { r = {phase: 'closed', problem: e.message || 'Couldn’t post to Strava'} }
+    if (run !== postRun) return
+    if (r.phase === 'done') {
+      posts.finish(w.day)
+      postView('busy', el('h3', {textContent: '✓ On Strava'}), say2(r.photo ? p.title : 'The workout is posted, but Strava didn’t keep the picture. You can add it from Photos in the Strava app.'),
+        orange('View on Strava', () => POST.view({activity: r.activity}).catch(() => {})))
+    } else if (r.phase === 'duplicate') {
+      postView('busy', el('h3', {textContent: 'Already on Strava'}), say2('Strava has an activity at this time.' + (r.activity ? ' You can replace its title, sport and description with this workout, and add the picture if it has none. To fill in Strava’s exercise log too, delete it on Strava and post again.' : '')),
+        r.activity && orange('Update that activity', () => { posts.save(w.day, r.activity); go2() }),
+        r.activity && plain('I deleted it, post again', go2),
+        r.activity && plain('View it first', () => POST.view({activity: r.activity}).catch(e => toast(e.message))))
+    } else if (r.phase === 'limit') postView('busy', el('h3', {textContent: 'Strava’s upload limit reached'}), say2(LIMIT + ' Your workout stays here.'))
+    else review(r.problem)
+  }
+  review(); $('postDlg').showModal()
+}
+
+// Every workout that isn't on Strava yet, posted one after another with a single tap.
+$('postAll').onclick = () => {
+  const list = waitingPosts(), off = new Set(), run = ++postRun
+  $('postTitle').textContent = 'Post all to Strava'; $('postClose').textContent = 'Close'
+  const button = orange('', () => work()), count = () => { const n = list.length - off.size; button.textContent = `Post ${n} workout${n === 1 ? '' : 's'}`; button.disabled = !n }
+  count()
+  postView('', ...list.map(w => el('label', {className: 'check'},
+    el('span', {}, el('b', {textContent: postTitle(w, musclesOf(listOf(w)))}), el('br'),
+      el('small', {className: 'muted', textContent: `${w.start.toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'})} · ${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'}`})),
+    el('input', {type: 'checkbox', className: 'switch', checked: true, onchange: e => { e.target.checked ? off.delete(w.day) : off.add(w.day); count() }}))),
+    say2('Workouts Strava already has at the same time, from another app for example, are skipped and not changed.', true), button,
+    say2(PRIVACY + ' Followers may see each one in their feed.', true))
+  const work = async () => {
+    const queue = list.filter(w => !off.has(w.day)).reverse()   // oldest first, so the feed is in order
+    let done = 0, existing = 0, noPhoto = 0, left = 0, problem = ''
+    $('postClose').textContent = 'Stop'
+    for (const [i, w] of queue.entries()) {
+      let r
+      try {
+        const p = await postOf(w)
+        if (run !== postRun) return
+        postView('busy', el('progress', {max: queue.length, value: i}), el('h3', {textContent: `Workout ${i + 1} of ${queue.length}`}), say2(p.title),
+          el('p', {id: 'postStep', className: 'muted', textContent: 'Opening Strava…'}), say2('Keep RepWave open. The screen stays on.', true))
+        r = await send(p, {canSkip: true})
+      } catch (e) { r = {phase: 'closed'}; problem = e.message || 'Couldn’t post to Strava' }
+      if (run !== postRun) return
+      if (r.phase === 'done') { posts.finish(w.day); done++; if (!r.photo) noPhoto++ }
+      else if (r.phase === 'duplicate') { posts.skip(w.day); existing++ }
+      else if (r.phase === 'skipped') left++
+      else { if (r.phase === 'limit') problem = LIMIT; left += queue.length - i; break }
+    }
+    $('postClose').textContent = 'Close'
+    postView('busy', el('h3', {textContent: `${done} on Strava`}), problem && say2(problem), existing && say2(`${existing} skipped: Strava already had an activity at that time.`),
+      noPhoto && say2(`${noPhoto} posted without the picture: Strava didn’t keep it.`), left && say2(`${left} not finished. Post all again to continue.`))
+    renderPosts()
+  }
+  $('postDlg').showModal()
 }
 // Strava: person's own API app, keys and tokens only in this browser
 const strava = makeStrava({store: localStorage, fetch: (...a) => fetch(...a), shared: {clientId: config.stravaClientId, tokenUrl: config.stravaTokenUrl}})

@@ -1,12 +1,11 @@
 import {drawBody} from './body.js'
-// Shareable workout card, like a Strava activity image: a 1080×1920 story picture for Instagram,
-// X, WhatsApp or anywhere the share sheet offers. Drawn on a canvas in the browser.
+// The workout picture for Strava, Instagram, WhatsApp or anywhere else. Drawn on a canvas in the browser.
 
 export function stats(daySets) {
   let sorted = [...daySets].filter(s => !s.warmup)
   if (!sorted.length) sorted = [...daySets]
   sorted.sort((a, b) => a.timestamp.localeCompare(b.timestamp)).sort((a, b) => a.timestamp.localeCompare(b.timestamp))
-  const t0 = Date.parse(sorted[0].timestamp), t1 = Date.parse(sorted.at(-1).timestamp)
+  const times = daySets.map(x => Date.parse(x.timestamp)), t0 = Math.min(...times), t1 = Math.max(...times)   // warm-ups take time too
   const minutes = Math.max(1, Math.round((t1 - t0) / 60e3) + 2)   // first set to last, plus the last set itself
   const groups = new Map()
   for (const s of sorted) groups.set(s.exercise, [...(groups.get(s.exercise) || []), s])
@@ -24,73 +23,53 @@ export function stats(daySets) {
 
 export const duration = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`
 
-export async function drawCard(daySets, {icon, load = {}, label = m => m} = {}) {
-  const s = stats(daySets)
-  const W = 1080, H = 1920, c = document.createElement('canvas')
-  c.width = W; c.height = H
-  const g = c.getContext('2d')
-  const font = (w, px) => `${w} ${px}px -apple-system, "SF Pro Rounded", "Segoe UI", Roboto, system-ui, sans-serif`
-  // Background: the RepWave sunset with ripples.
-  const bg = g.createLinearGradient(0, 0, W, H)
-  bg.addColorStop(0, '#FF7A18'); bg.addColorStop(0.45, '#FF2D55'); bg.addColorStop(1, '#5B21E6')
-  g.fillStyle = bg; g.fillRect(0, 0, W, H)
-  const glow = g.createRadialGradient(260, 260, 0, 260, 260, 900)
-  glow.addColorStop(0, 'rgba(255,255,255,.28)'); glow.addColorStop(1, 'rgba(255,255,255,0)')
-  g.fillStyle = glow; g.fillRect(0, 0, W, H)
-  g.strokeStyle = 'rgba(255,255,255,.09)'; g.lineWidth = 6
-  for (const r of [180, 330, 490, 660]) { g.beginPath(); g.arc(W - 120, 360, r, 0, Math.PI * 2); g.stroke() }
+/**
+ * The workout picture, the same as the iPhone app's (Apple/Phone/ShareCard.swift): black, one accent colour,
+ * the muscles you worked and three numbers. 1080 wide: 1920 high for stories, 1350 for a feed such as Strava's.
+ */
+export async function drawCard(daySets, {load = {}, muscles = [], height = 1920, type = 'image/png'} = {}) {
+  const s = stats(daySets), k = 1080 / 405, W = 405, H = height / k, story = H > 600   // drawn in the iPhone card's points
+  const c = document.createElement('canvas'); c.width = 1080; c.height = height
+  const g = c.getContext('2d'); g.scale(k, k)
+  const font = (w, px) => `${w} ${px}px -apple-system, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif`
+  const text = (t, x, y, w, px, color = '#fff') => { g.font = font(w, px); g.fillStyle = color; g.fillText(t, x, y) }
+  const X = 32, room = W - 2 * X, soft = 'rgba(255,255,255,.55)'
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
 
-  // Header
-  if (icon) { try { const img = new Image(); img.src = icon; await img.decode(); g.save(); roundRect(g, 90, 110, 120, 120, 28); g.clip(); g.drawImage(img, 90, 110, 120, 120); g.restore() } catch {} }
-  g.fillStyle = '#fff'; g.font = font(800, 60); g.fillText('RepWave', icon ? 236 : 90, 192)
-  g.font = font(600, 40); g.globalAlpha = 0.85
-  g.fillText(s.date.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'}).toUpperCase(), 90, 330)
-  g.globalAlpha = 1; g.font = font(800, 104); g.fillText('Strength workout', 90, 450)
+  let y = story ? 56 : 30
+  text(s.date.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'}), X, y + 14, 500, 15, soft)
+  y += 24
+  const [px, lines] = wrap(g, muscles.length ? listed(muscles) : 'Strength', room, story ? 40 : 34, font)
+  for (const line of lines) { text(line, X, y + px, 700, px); y += px * 1.19 }
 
-  // Big numbers
-  const tiles = [[duration(s.minutes), 'time'], [String(s.sets), 'sets'], [s.reps.toLocaleString(), 'reps'], [s.volume ? s.volume.toLocaleString() + ' kg' : '—', 'volume']]
-  tiles.forEach(([v, label], i) => {
-    const x = 90 + (i % 2) * 460, y = 520 + Math.floor(i / 2) * 210
-    g.fillStyle = 'rgba(255,255,255,.16)'; roundRect(g, x, y, 440, 190, 40); g.fill()
-    g.fillStyle = '#fff'; g.font = font(800, fit(g, v, 380, 84, font)); g.fillText(v, x + 36, y + 108)
-    g.font = font(600, 34); g.globalAlpha = 0.8; g.fillText(label.toUpperCase(), x + 36, y + 158); g.globalAlpha = 1
+  const bottom = H - (story ? 56 : 30), foot = bottom - 4, unit = foot - (story ? 50 : 36), value = unit - 21
+  if (Object.keys(load).length) {
+    const top = y + 16, h = Math.min(story ? 350 : 236, value - 38 - top), scale = h / 440, gap = story ? 34 : 44, col = (room - gap) / 2
+    const colors = {skin: '#212121', idle: '#363636', line: null, lit: v => `rgba(255,46,84,${(0.35 + 0.65 * v).toFixed(2)})`}
+    const at = top + (value - 38 - top - h) / 2
+    ;['front', 'back'].forEach((side, i) => drawBody(g, X + i * (col + gap) + (col - 200 * scale) / 2, at, scale, load, side, colors))
+  }
+  const facts = [s.volume && [s.volume.toLocaleString(), 'kg'], [String(s.minutes), 'min'], [String(s.sets), s.sets === 1 ? 'set' : 'sets'],
+    !s.volume && [String(s.reps), 'reps']].filter(Boolean)
+  facts.forEach(([v, u], i) => {
+    const x = X + i * room / facts.length
+    text(v, x, value, 600, fit(g, v, room / facts.length - 8, 30, font)); text(u, x, unit, 400, 14, soft)
   })
-
-  // Body figure: the muscles this workout hit, front and back, and the top ones by name.
-  const worked = Object.entries(load).sort((a, b) => b[1] - a[1]).slice(0, 4)
-  let y = 990
-  if (worked.length) {
-    drawBody(g, 90, y, 0.85, load, 'front'); drawBody(g, 290, y, 0.85, load, 'back')
-    g.fillStyle = '#fff'; g.font = font(700, 40); g.globalAlpha = 0.85; g.fillText('MUSCLES WORKED', 560, y + 50); g.globalAlpha = 1
-    worked.forEach(([m, v], i) => {
-      const yy = y + 120 + i * 78
-      g.font = font(700, 44); g.fillText(clip(g, label(m), 300), 560, yy)
-      g.fillStyle = 'rgba(255,255,255,.2)'; roundRect(g, 560, yy + 18, 400, 14, 7); g.fill()
-      g.fillStyle = '#FFD60A'; roundRect(g, 560, yy + 18, Math.max(24, 400 * v), 14, 7); g.fill(); g.fillStyle = '#fff'
-    })
-    y += 400
-  }
-
-  // Exercises
-  y += 40
-  g.font = font(700, 40); g.globalAlpha = 0.85; g.fillText('EXERCISES', 90, y); g.globalAlpha = 1
-  y += 10
-  const room = Math.max(2, Math.floor((H - 170 - y) / 74))
-  const list = s.exercises.slice(0, s.exercises.length > room ? room - 1 : room)
-  for (const e of list) {
-    y += 74
-    g.font = font(700, 40); g.fillText(clip(g, e.name, 600), 90, y)
-    g.font = font(600, 36); g.globalAlpha = 0.85
-    const right = `${e.sets} set${e.sets === 1 ? "" : "s"} · ${e.best}`; g.fillText(right, W - 90 - g.measureText(right).width, y); g.globalAlpha = 1
-    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(90, y + 24, W - 180, 2); g.fillStyle = '#fff'
-  }
-  if (s.exercises.length > list.length) { y += 76; g.font = font(600, 38); g.globalAlpha = 0.8; g.fillText(`+ ${s.exercises.length - list.length} more`, 90, y); g.globalAlpha = 1 }
-
-  g.font = font(600, 36); g.globalAlpha = 0.85
-  g.fillText('Tracked with RepWave', 90, H - 110); g.globalAlpha = 1
-  return new Promise(r => c.toBlob(r, 'image/png'))
+  text('RepWave', X, foot, 600, 13, 'rgba(255,255,255,.4)')
+  return new Promise(r => c.toBlob(r, type, 0.85))
 }
 
-function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath() }
-function fit(g, text, max, px, font) { while (px > 40) { g.font = font(800, px); if (g.measureText(text).width <= max) break; px -= 4 } return px }
-function clip(g, text, max) { if (g.measureText(text).width <= max) return text; while (text.length > 3 && g.measureText(text + '…').width > max) text = text.slice(0, -1); return text + '…' }
+export const listed = m => m.length < 2 ? m.join('') : m.slice(0, -1).join(', ') + ' & ' + m.at(-1)
+function fit(g, text, max, px, font) { while (px > 15) { g.font = font(600, px); if (g.measureText(text).width <= max) break; px -= 1 } return px }
+// At most two lines; the letters get smaller when that isn't enough.
+function wrap(g, title, max, px, font) {
+  for (; ; px -= 1) {
+    g.font = font(700, px)
+    const lines = ['']
+    for (const w of title.split(' ')) {
+      const longer = (lines.at(-1) + ' ' + w).trim()
+      if (g.measureText(longer).width <= max || !lines.at(-1)) lines[lines.length - 1] = longer; else lines.push(w)
+    }
+    if (px <= 20 || (lines.length <= 2 && lines.every(l => g.measureText(l).width <= max))) return [px, lines.slice(0, 2)]
+  }
+}

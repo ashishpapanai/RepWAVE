@@ -1,0 +1,8 @@
+{
+  "name": "repwave-share",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Posts workouts through Strava's website, and shares or saves pictures and files.",
+  "main": "index.js",
+  "capacitor": {"android": {"src": "android"}}
+}

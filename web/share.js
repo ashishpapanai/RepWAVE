@@ -13,7 +13,8 @@ export function days(sets) {
 }
 
 export function summary(daySets, muscles = []) {
-  const groups = new Map()
+  const all = daySets, work = daySets.filter(s => !s.warmup), groups = new Map()   // warm-ups don't count, as in the iPhone app
+  daySets = work.length ? work : all
   for (const s of daySets) groups.has(s.exercise) ? groups.get(s.exercise).push(s) : groups.set(s.exercise, [s])
   const lines = [...groups].map(([name, list]) => {
     const kg = [...new Set(list.map(s => s.weight_kg).filter(v => v > 0))]
@@ -57,10 +58,12 @@ export function tcx(daySets, muscles = []) {
  * Hand a file to the person: the share sheet on phones (Save to Files/iCloud Drive, Google Drive, Strava, mail),
  * a save dialog on desktop Chrome/Edge, otherwise a normal download. Returns how it was handled.
  */
-export async function deliver(name, text, type) {
+export async function deliver(name, text, type, note) {
+  const app = nativeShare()
+  if (app) { await app.share({name, type, data: await base64(new Blob([text])), ...(note ? {text: note} : {})}); return 'shared' }
   const file = new File([text], name, {type})
   try {
-    if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], title: name}); return 'shared' }
+    if (navigator.canShare?.({files: [file]})) { await navigator.share({files: [file], ...(note ? {text: note} : {title: name})}); return 'shared' }
   } catch (e) { if (e.name === 'AbortError') return 'cancelled' }
   try {
     if (window.showSaveFilePicker) {
@@ -74,7 +77,17 @@ export async function deliver(name, text, type) {
   return 'downloaded'
 }
 
+/** The Android app's own plugin (share sheet, gallery, Strava). Android's web view has no share sheet or downloads. */
+export const nativeShare = () => globalThis.window?.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.RepWaveShare || null : null
+export async function base64(blob) {
+  const b = new Uint8Array(await blob.arrayBuffer()); let s = ''
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+
 export async function shareText(text) {
+  const app = nativeShare()
+  if (app) { try { await app.share({text}); return 'shared' } catch {} }
   try { if (navigator.share) { await navigator.share({text}); return 'shared' } } catch (e) { if (e.name === 'AbortError') return 'cancelled' }
   try { await navigator.clipboard.writeText(text); return 'copied' } catch { return 'failed' }
 }

@@ -192,10 +192,11 @@ export function drawBody(g, x, y, scale, load, side = 'front', colors = {}) {
   const halves = fn => { for (const flip of [false, true]) { g.save(); if (flip) { g.translate(200, 0); g.scale(-1, 1) } fn(); g.restore() } }
   g.save(); g.translate(x, y); g.scale(scale, scale)
   g.lineWidth = 3; g.strokeStyle = c.line; g.fillStyle = c.skin
-  halves(() => { for (const d of SILHOUETTE) { const p = new Path2D(d); g.stroke(p); g.fill(p) } })
+  halves(() => { for (const d of SILHOUETTE) { const p = new Path2D(d); if (c.line) g.stroke(p); g.fill(p) } })
   halves(() => {
     for (const [m, d] of Object.entries(shapes)) { g.fillStyle = load[m] ? c.lit(load[m]) : c.idle; g.fill(new Path2D(d)) }
   })
+  if (!c.line) return g.restore()   // flat shapes only
   g.strokeStyle = c.line; g.lineWidth = 2
   for (const [tag, at] of side === 'back' ? NAPE : FACE) {
     if (tag === 'path' && at.class === 'bm-hair') { g.fillStyle = c.line; g.fill(new Path2D(at.d)) }

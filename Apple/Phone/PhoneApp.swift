@@ -221,6 +221,7 @@ struct History: View {
     @State private var exportURL: URL?
     @State private var newWeight = ""
     @State private var backingUp = false
+    @State private var postingAll = false
     @State private var restoring = false
     @State private var note = ""
 
@@ -229,7 +230,11 @@ struct History: View {
             if library.entries.isEmpty {
                 Text("Save a set on your watch to see it here.").foregroundStyle(.secondary)
             }
-            ForEach(WorkoutSession.group(library.entries)) { w in
+            let workouts = WorkoutSession.group(library.entries), waiting = workouts.filter(\.waitsForStrava)
+            if !waiting.isEmpty {
+                Button { postingAll = true } label: { Label("Post all to Strava (\(waiting.count))", systemImage: "arrow.up.circle") }
+            }
+            ForEach(workouts) { w in
                 NavigationLink { SessionDetail(day: w.day) } label: { SessionRow(w: w) }
             }
             Section {
@@ -272,6 +277,7 @@ struct History: View {
             } footer: { Text(library.status) }
         }
         .navigationTitle("Log")
+        .sheet(isPresented: $postingAll) { StravaAllSheet(workouts: WorkoutSession.group(library.entries).filter(\.waitsForStrava)).interactiveDismissDisabled() }
         .fileExporter(isPresented: $backingUp, document: Backup(entries: library.entries, exercises: library.exercises),
                       contentType: .json, defaultFilename: "RepWave backup \(Date.now.formatted(.iso8601.year().month().day()))") { r in
             note = (try? r.get()) != nil ? "Backup saved." : "Backup wasn't saved."
@@ -332,6 +338,7 @@ struct SessionDetail: View {
     @State private var image: UIImage?
     @State private var sharing = false
     @State private var saved = false
+    @State private var strava = false
     @Environment(\.dismiss) private var dismiss
 
     private var w: WorkoutSession? { WorkoutSession.group(library.entries).first { $0.day == day } }
@@ -385,20 +392,19 @@ struct SessionDetail: View {
                         } label: { Label(saved ? "Saved to Photos" : "Save to Photos", systemImage: saved ? "checkmark.circle.fill" : "square.and.arrow.down") }
                     }
                     ShareLink(item: w.summary) { Label("Share text", systemImage: "text.alignleft") }
-                    if let file = w.tcxFile {
-                        ShareLink(item: file) { Label("Strava file (.tcx)", systemImage: "square.and.arrow.up") }
+                    Button { strava = true } label: { Label("Post to Strava", systemImage: "arrow.up.circle") }
+                    if let file = w.fitFile() {
+                        ShareLink(item: file) { Label("Workout file (.fit)", systemImage: "square.and.arrow.up") }
                     }
-                    Link(destination: URL(string: "https://www.strava.com/upload/select")!) { Label("Upload it on Strava", systemImage: "arrow.up.right.square") }
                 } header: { Text("Share") } footer: {
-                    Text("For Strava: save the .tcx to Files, open strava.com/upload (in Safari, use the desktop site), choose the file and set the sport to Weight Training. The exercises and muscle chart are in its description.")
+                    Text("Post to Strava uses Strava's own website: sign in there once and RepWave fills in the title, exercises and picture. RepWave never sees your password.")
                 }
             }
             .navigationTitle(w.start.formatted(.dateTime.weekday(.abbreviated).day().month()))
             .sheet(isPresented: $sharing) { if let image { ActivitySheet(items: [image]).presentationDetents([.medium, .large]) } }
+            .sheet(isPresented: $strava) { StravaSheet(w: w, image: w.card(height: 506)).interactiveDismissDisabled() }
             .task(id: w.sets.count) {
-                let r = ImageRenderer(content: ShareCard(w: w).environment(\.colorScheme, .dark))
-                r.scale = 1080.0 / 405   // 1080×1920, Instagram story size
-                image = r.uiImage
+                image = w.card()
             }
         } else {
             Text("This workout was deleted.").onAppear { dismiss() }
@@ -410,69 +416,6 @@ struct SessionDetail: View {
             Text(v).font(.system(.headline, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
             Text(l).font(.caption2).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// The story-size picture for Instagram, X or WhatsApp: same design as the web app's share image.
-struct ShareCard: View {
-    let w: WorkoutSession
-    var body: some View {
-        let load = w.muscleLoad
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 10) {
-                Image(systemName: "waveform.path.ecg").font(.title2.bold()).padding(10).background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
-                Text("RepWave").font(.title.bold())
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(w.start.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased()).font(.headline).opacity(0.85)
-                Text("Strength workout").font(.system(size: 44, weight: .heavy))
-            }
-            Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                GridRow { tile("\(w.minutes) min", "TIME"); tile("\(w.work.count)", "SETS") }
-                GridRow { tile("\(w.reps)", "REPS"); tile(w.volume > 0 ? "\(w.volume.formatted()) kg" : "–", "VOLUME") }
-            }
-            if !load.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    BodyFigure(load: load, side: "front", lit: .yellow).frame(width: 82, height: 180)
-                    BodyFigure(load: load, side: "back", lit: .yellow).frame(width: 82, height: 180)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("MUSCLES WORKED").font(.subheadline.bold()).opacity(0.85)
-                        ForEach(load.sorted { $0.value > $1.value }.prefix(4), id: \.key) { m, v in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(BodyFigure.label(m)).font(.headline)
-                                Capsule().fill(.white.opacity(0.2)).frame(height: 6).overlay(alignment: .leading) {
-                                    GeometryReader { g in Capsule().fill(.yellow).frame(width: max(10, g.size.width * v)) }
-                                }
-                            }
-                        }
-                    }.padding(.leading, 8)
-                }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("EXERCISES").font(.subheadline.bold()).opacity(0.85)
-                ForEach(w.exercises.prefix(5), id: \.name) { e in
-                    HStack {
-                        Text(e.name).font(.headline).lineLimit(1)
-                        Spacer()
-                        Text("\(e.sets.count) set\(e.sets.count == 1 ? "" : "s")").font(.subheadline).opacity(0.85)
-                    }
-                    Divider().overlay(.white.opacity(0.3))
-                }
-                if w.exercises.count > 5 { Text("+ \(w.exercises.count - 5) more").font(.subheadline).opacity(0.8) }
-            }
-            Spacer(minLength: 0)
-            Text("Tracked with RepWave").font(.subheadline.weight(.semibold)).opacity(0.85)
-        }
-        .foregroundStyle(.white)
-        .padding(32)
-        .frame(width: 405, height: 720, alignment: .topLeading)
-        .background(LinearGradient(colors: [Color(red: 1, green: 0.48, blue: 0.09), Color(red: 1, green: 0.18, blue: 0.33), Color(red: 0.36, green: 0.13, blue: 0.9)], startPoint: .topLeading, endPoint: .bottomTrailing))
-    }
-    private func tile(_ v: String, _ l: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(v).font(.system(size: 30, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
-            Text(l).font(.caption.bold()).opacity(0.8)
-        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
     }
 }
 

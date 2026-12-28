@@ -6,6 +6,8 @@ struct BodyFigure: View {
     let load: [String: Double]
     var side = "front"
     var lit: Color = .pink
+    /// Flat shapes only, no outlines (the share picture).
+    var plain = false
     var body: some View {
         Canvas { g, size in
             let k = min(size.width / 200, size.height / 440)
@@ -16,14 +18,15 @@ struct BodyFigure: View {
                 var a = base; draw(&a)
                 var b = base; b.translateBy(x: 200, y: 0); b.scaleBy(x: -1, y: 1); draw(&b)
             }
-            halves { c in for d in BodyPaths.silhouette { let p = Self.path(d); c.fill(p, with: .color(.secondary.opacity(0.25))); c.stroke(p, with: .color(.secondary.opacity(0.6)), lineWidth: 2.5) } }
+            halves { c in for d in BodyPaths.silhouette { let p = Self.path(d); c.fill(p, with: .color(plain ? Color(white: 0.13) : .secondary.opacity(0.25))); if !plain { c.stroke(p, with: .color(.secondary.opacity(0.6)), lineWidth: 2.5) } } }
             let shapes = side == "back" ? BodyPaths.back : BodyPaths.front
             halves { c in
                 for (m, d) in shapes {
                     let v = load[m] ?? 0
-                    c.fill(Self.path(d), with: .color(v > 0 ? lit.opacity(0.35 + 0.65 * v) : .secondary.opacity(0.15)))
+                    c.fill(Self.path(d), with: .color(v > 0 ? lit.opacity(0.35 + 0.65 * v) : plain ? Color(white: 0.21) : .secondary.opacity(0.15)))
                 }
             }
+            if plain { return }
             if side == "back" {
                 g.fill(Self.path(BodyPaths.hair), with: .color(.secondary.opacity(0.6)))
                 g.stroke(Self.path(BodyPaths.spine), with: .color(.secondary.opacity(0.5)), lineWidth: 2)

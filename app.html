@@ -40,8 +40,8 @@ ol li{margin-bottom:4px}
 .footnote{font-size:13px;color:var(--label-2);margin:6px 16px 0}
 
 /* swap sheet */
-dialog#swapDlg,dialog#wDlg,dialog#todayDlg,dialog#histDlg{border:none;border-radius:20px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
-dialog#swapDlg::backdrop,dialog#wDlg::backdrop,dialog#todayDlg::backdrop,dialog#histDlg::backdrop{background:rgba(0,0,0,.4)}
+dialog#swapDlg,dialog#wDlg,dialog#todayDlg,dialog#histDlg,dialog#postDlg{border:none;border-radius:20px;padding:18px 16px;width:min(560px,calc(100% - 24px));max-height:min(80vh,720px);background:var(--card);color:var(--label);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog#swapDlg::backdrop,dialog#wDlg::backdrop,dialog#todayDlg::backdrop,dialog#histDlg::backdrop,dialog#postDlg::backdrop{background:rgba(0,0,0,.4)}
 ul.plain.swaps li{cursor:pointer;justify-content:flex-start;gap:12px;text-align:left}
 ul.plain.swaps li:hover{background:var(--fill);border-radius:10px}
 ul.plain.swaps li>div{flex:1}
@@ -195,7 +195,11 @@ ul.plain li:first-child{border-top:none}
 .summary{white-space:pre-wrap;font:15px/1.5 var(--sans);color:var(--label);background:var(--card-2);border-radius:10px;padding:12px;margin:12px 0}
 .strava{border-top:.5px solid var(--separator);margin-top:14px;padding-top:12px}
 .strava code{font:15px var(--mono);background:var(--fill);padding:1px 6px;border-radius:5px;user-select:all}
-#stravaUpload,.strava-btn{background:#FC4C02;color:#fff}
+#stravaUpload,#stravaPost,.strava-btn{background:#FC4C02;color:#fff}
+#postDlg{overflow-y:auto}#postDlg label{display:block;font-size:14px;color:var(--label-2);margin-top:12px}
+#postDlg textarea{display:block;width:100%;margin-top:4px;resize:none}#postDlg pre{white-space:pre-wrap;font:14px/1.4 inherit;font-family:inherit;margin:4px 0 0;color:var(--label);max-height:220px;overflow-y:auto}
+#postDlg img{display:block;height:240px;border-radius:10px;margin:14px auto 0}#postDlg .strava-btn{width:100%;margin-top:16px;position:sticky;bottom:0;box-shadow:0 0 0 12px var(--card)}#postBody.busy .strava-btn{position:static;box-shadow:none}#postDlg progress{width:100%;margin-top:20px}
+#postDlg .check{display:flex;margin:0;padding:9px 0;border-bottom:.5px solid var(--separator)}#postBody.busy{text-align:center;padding:24px 0}
 #stravaOne{margin:6px 0 4px}
 .due{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
 .privacy ul{margin:8px 0 12px;padding-left:18px;color:var(--label-2);font-size:15px}
@@ -602,6 +606,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 <section id="log" data-tab hidden>
   <h1>Log</h1>
   <div class="stats" id="stats"></div>
+  <button id="postAll" class="strava-btn" style="width:100%;margin-top:12px" hidden></button>
   <div class="card">
     <div class="row spread"><h2 style="margin:0">Muscle recovery</h2><span class="tag">Estimate · last 7 days</span></div>
     <div id="recoveryMap"></div>
@@ -617,19 +622,23 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
       <button class="primary" id="shareImage">Share image</button>
       <button id="shareSummary">Share text</button>
       <button id="stravaUpload" hidden>Upload to Strava</button>
-      <button id="shareStrava">Strava file (.tcx)</button>
+      <button id="savePicture" hidden>Save to Photos</button>
+      <button id="stravaPost" hidden>Post to Strava</button>
+      <button id="shareStrava">Workout file (.fit)</button>
       <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener" id="stravaUploadPage" style="font-size:15px">Upload it on Strava ↗</a>
     </div>
     <div class="hc" id="hcBox" hidden>
       <label class="check"><span><b>Connect Health Connect</b><br><small id="hcNote">Saves each workout automatically when you finish, so Strava, Google Fit and others can import it. Reads HRV, resting heart rate, sleep and workouts from other apps, if recorded, to tune recovery and readiness, and heart rate from a Fitbit or other watch to show average and peak for each set. Read on this phone only.</small></span><input type="checkbox" class="switch" id="hcOn"></label>
       <button class="ghost" id="hcHeart" hidden>Allow heart rate for each set ›</button>
     </div>
-    <div class="strava">
+    <p class="muted" id="postNote" style="font-size:13px" hidden>Post to Strava uses Strava's own website: sign in there once and RepWave fills in the title, exercises and picture. RepWave never sees your password.</p>
+    <p class="muted" id="postOld" style="font-size:13px" hidden>Posting to Strava and sharing pictures need the newest RepWave app. <a href="https://github.com/ashishpapanai/RepWAVE/releases/tag/android" target="_blank" rel="noopener">Get the update ↗</a> It installs over this one and keeps your data.</p>
+    <div class="strava" id="stravaHow">
       <b>Strava</b>
       <ol class="muted" style="font-size:14px;margin:6px 0 0;padding-left:20px">
-        <li>Tap <b>Strava file (.tcx)</b> and save it to Files or Downloads.</li>
+        <li>Tap <b>Workout file (.fit)</b> and save it to Files or Downloads.</li>
         <li>Open <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener">strava.com/upload</a> (on a phone, switch your browser to the desktop site) and choose the file.</li>
-        <li>Set the sport to <b>Weight Training</b> and save. The exercises and muscle chart are in the description.</li>
+        <li>Save it there. Strava fills in the exercises, sets and weights itself.</li>
       </ol>
       <p class="muted" style="font-size:13px">No Strava account link or keys needed, and nothing is sent anywhere until you upload it yourself.</p>
     </div>
@@ -713,6 +722,10 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
   <div class="stats" id="hxBests"></div>
   <h3 style="margin:14px 0 6px">Recent workouts</h3>
   <ul class="plain hxrecent" id="hxRecent"></ul>
+</dialog>
+<dialog id="postDlg" aria-labelledby="postTitle">
+  <div class="row spread"><h2 id="postTitle" style="margin:0">Strava</h2><button class="ghost" id="postClose">Close</button></div>
+  <div id="postBody" aria-live="polite"></div>
 </dialog>
 <dialog id="todayDlg" aria-labelledby="tTitle">
   <form method="dialog" class="row spread"><h2 id="tTitle" style="margin:0">Today</h2><button class="ghost" value="close">Done</button></form>

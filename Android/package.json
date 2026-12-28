@@ -7,6 +7,7 @@
     "@capacitor/cli": "^7.4.0",
     "@capacitor/core": "^7.4.0",
     "repwave-health-connect": "file:plugins/health-connect",
+    "repwave-share": "file:plugins/share",
     "repwave-wear-link": "file:plugins/wear-link",
     "repwave-widget": "file:plugins/widget"
   },
