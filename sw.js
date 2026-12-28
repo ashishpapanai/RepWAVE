@@ -1,5 +1,5 @@
 // Offline shell for the web app. The language model is cached separately by wllama.
-const CACHE = 'repwave-v40'
+const CACHE = 'repwave-v41'
 const SHELL = ['./', 'index.html', 'blog/', 'blog/blog.css', 'blog/rep-counting.html', 'blog/training-models.html', 'blog/fit-files.html', 'blog/recognising-exercises.html', 'app.html', 'web/app.js', 'web/search.js', 'web/coach.js', 'web/data.js', 'web/icon.svg', 'web/icon-180.png', 'web/icon-192.png', 'web/icon-512.png', 'web/theme.css', 'web/plan.js', 'web/recovery.js', 'web/share.js', 'web/body.js', 'web/strava.js', 'web/config.js', 'web/ai-plan.js', 'web/cloud.js', 'web/weights.js', 'web/calibrate.js', 'web/health.js', 'web/card.js', 'web/fit.js', 'web/post.js', 'Apple/Phone/FitExercises.json', 'web/hrv.js',
   'Zepp/page/counter.js', 'manifest.webmanifest', 'Directory.html', 'simulator.html']
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())))

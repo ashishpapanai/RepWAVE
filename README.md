@@ -4,7 +4,7 @@
 
 <h1 align="center">RepWave</h1>
 
-<p align="center"><b>A strength coach on your wrist. Private, open source, and free to build yourself.</b></p>
+<p align="center"><b>A strength coach on your wrist. Private, with public source code, and free to build yourself.</b></p>
 
 <p align="center">
   <a href="https://ashishpapanai.github.io/RepWAVE/">Website</a> ·
@@ -70,4 +70,4 @@ Rep counts and readiness are estimates for general fitness, not medical advice.
 
 ## License
 
-Code: [PolyForm Noncommercial 1.0.0](LICENSE). Exercise data and photos: public domain, from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db).
+Code: [PolyForm Noncommercial 1.0.0](LICENSE). You may use, change and share it for any noncommercial purpose. Commercial use needs permission: [open an issue](https://github.com/ashishpapanai/RepWAVE/issues). Copies obtained before 28 December 2026 were released under Apache-2.0. llama.cpp: [MIT](Apple/llama-LICENSE.txt). Exercise data and photos: public domain, from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db).
