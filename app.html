@@ -15,6 +15,9 @@
 body{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .topbar,main{width:min(760px,100%);margin:auto;padding-left:16px;padding-right:16px}
 .topbar{padding-top:env(safe-area-inset-top)}
+/* app.html#home must not scroll the header (and its logo) out of view */
+main>section{scroll-margin-top:calc(120px + env(safe-area-inset-top))}
+@media(max-width:480px){.topbar .status,.topbar nav a[href="simulator.html"]{display:none}.topbar nav{gap:14px;font-size:16px}}
 .card{margin:10px 0 22px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .spread{justify-content:space-between}
@@ -334,7 +337,7 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 <body>
 <header class="topbar">
   <div class="row" style="gap:12px">
-    <div class="logo"><img src="web/icon.svg" width="28" height="28" alt="" style="border-radius:7px">RepWave</div>
+    <a class="logo" href="./" aria-label="RepWave home page" style="color:inherit;text-decoration:none"><img src="web/icon.svg" width="28" height="28" alt="" style="border-radius:7px">RepWave</a>
     <span class="status">Works offline</span>
   </div>
   <nav><a href="./">About</a><a href="Directory.html">Catalog</a><a href="simulator.html">Simulator</a><a href="https://github.com/ashishpapanai/RepWAVE#readme">Docs</a></nav>

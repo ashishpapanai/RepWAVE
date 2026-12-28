@@ -35,7 +35,7 @@ header.top .wrap{display:flex;align-items:center;justify-content:space-between;h
 header nav{display:flex;align-items:center;gap:22px;font-size:15px}
 header nav a{color:var(--label-2)}
 header nav a.btn{color:#fff}
-@media(max-width:640px){header nav a:not(.btn){display:none}}
+@media(max-width:640px){header nav a:not(.btn):not(.beta){display:none}}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:12px 22px;font-weight:600;font-size:16px;background:var(--tint);color:#fff;white-space:nowrap}
 .btn.small{padding:7px 16px;font-size:15px}
 .btn.light{background:#fff;color:#C2183F}
@@ -139,7 +139,7 @@ footer a{color:var(--label-2)}
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="./"><img src="web/icon.svg" alt="">RepWave</a>
-  <nav><a href="#features">Features</a><a href="blog/">Blog</a><a href="#privacy">Privacy</a><a href="#pricing">Pricing</a><a href="#open">Source code</a><a class="btn small" href="app.html#home">Open app</a></nav>
+  <nav><a href="#features">Features</a><a href="blog/">Blog</a><a href="#privacy">Privacy</a><a href="#pricing">Pricing</a><a href="#open">Source code</a><a class="beta" href="https://testflight.apple.com/join/5JxVjXsz">Join beta</a><a class="btn small" href="app.html#home">Open app</a></nav>
 </div></header>
 
 <div class="hero"><div class="fx"></div><div class="wrap">
