@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Recognising the exercise from motion: a design</title>
+<meta name="description" content="A design for on-device exercise recognition from wrist motion: session priors, a small classifier, rejection, public datasets and how we would evaluate it.">
+<meta name="theme-color" content="#FF2D55">
+<meta property="og:title" content="Recognising the exercise from motion: a design">
+<meta property="og:description" content="A design for on-device exercise recognition from wrist motion: session priors, a small classifier, rejection, public datasets and how we would evaluate it.">
+<meta property="og:image" content="https://ashishpapanai.github.io/RepWAVE/web/icon-512.png">
+<link rel="icon" href="../web/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../web/theme.css">
+<link rel="stylesheet" href="blog.css">
+</head>
+<body>
+<header class="top"><div><a class="brand" href="../"><img src="../web/icon.svg" alt="">RepWave</a><nav><a href="../#features">Features</a><a href="./" aria-current="true">Blog</a><a href="../#privacy">Privacy</a><a href="../#pricing">Pricing</a><a href="../#open">Open source</a><a class="open" href="../app.html#home">Open app</a></nav></div></header>
+<main>
+<h1>Recognising the exercise from motion: a design</h1>
+<p class="meta"><time datetime="2026-12-28">28 December 2026</time> · Design note</p>
+<p class="lead">RepWave counts reps, but you still pick the exercise. This is our plan for inferring it from the movement. It is a design, not a feature: nothing below is built, and we have no results yet.</p>
+
+<h2>The problem</h2>
+<p>Given a few seconds of wrist or forearm motion, output an exercise from a catalogue of 585, or "don't know". Classifying 585 classes directly is hopeless, because many are the same movement to a wrist. A dumbbell curl and a barbell curl differ in what you hold, not in how the forearm moves. So the model predicts a movement <em>family</em>, and context picks the exercise.</p>
+
+<h2>The session as a prior</h2>
+<pre><code>P(e | x, context) ∝ P(x | family(e)) · P(e | context)
+
+context = today's plan, what you've already done, your history</code></pre>
+
+<p>If the plan has a bench press, a row and a curl left, the prior puts nearly all its mass on three well-separated families. The published numbers point the same way. <a href="https://www.microsoft.com/en-us/research/publication/recofit-using-wearable-sensor-find-recognize-count-repetitive-exercises/">RecoFit</a> (Morris et al., CHI 2014) reports 99%, 98% and 96% accuracy for circuits of 4, 7 and 13 exercises. Fewer candidates, fewer errors.</p>
+<p>The prior must never reach zero for exercises outside the plan, or the app could not notice that you swapped one.</p>
+
+<h2>The classifier</h2>
+<p>Two candidates, simplest first:</p>
+<ol>
+<li><b>Baseline.</b> Hand-made features per window (energy per axis, axis correlations, dominant period, spectral peaks) into logistic regression. If the network can't clearly beat this, we ship this.</li>
+<li><b>Small 1D CNN</b> on 5-second windows at 50 Hz, six channels:</li>
+</ol>
+<pre><code>input   6 × 250            accelerometer + gyroscope
+conv    16 @ 5, stride 2       496 parameters
+conv    32 @ 5, stride 2     2,592
+conv    32 @ 5, stride 2     5,152
+global average pool
+dense   8 families             264
+                             8,504 parameters, about 8.5 kB at int8</code></pre>
+
+<p>That is small enough for any phone or watch we support. Size isn't the constraint here; data is. A 5-second window holds only two or three reps, so predictions would be averaged over the set as it goes on.</p>
+
+<h2>Personalisation</h2>
+<p>Every set you confirm is a labelled example. Instead of training on the device, we would store the average embedding (the 32 values after pooling) per exercise you do, and blend the distance to it into the score. That needs one confirmed set to start, a few hundred bytes per exercise and no gradients.</p>
+
+<h2>Rejection</h2>
+<p>A wrong exercise corrupts your history, your weights and your recovery estimate, while asking costs one tap. So the policy is asymmetric:</p>
+<pre><code>p(top) &gt;= τ_high    select it, one tap to undo
+p(top) &gt;= τ_low     show the top three
+otherwise           ask, as today</code></pre>
+
+<p>Thresholds only mean something if the probabilities are calibrated, so temperature scaling on held-out people is part of the design.</p>
+
+<h2>Data</h2>
+<div class="scroll"><table class="stack">
+<tr><th>Dataset</th><th>What's in it</th><th>Can we use it?</th></tr>
+<tr><td><a href="https://github.com/microsoft/Exercise-Recognition-from-Wearable-Sensors">RecoFit</a><br>Microsoft</td><td>Over 200 people doing gym exercises with a motion sensor on the forearm</td><td>Yes. Open data licence (CDLA Permissive 2.0). The best starting point.</td></tr>
+<tr><td><a href="https://mmfit.github.io/">MM-Fit</a></td><td>Over 800 minutes of workouts with watches, phones and earbuds</td><td>Close to how RepWave is worn. Terms still to be checked.</td></tr>
+<tr><td><a href="https://archive.ics.uci.edu/dataset/1128/recgym:+gym+workouts+recognition+dataset+with+imu+and+capacitive+sensor-7">RecGym</a></td><td>Ten people, eleven workouts, with sensors on wrist, pocket and calf</td><td>Small, but good for testing. Terms still to be checked.</td></tr>
+<tr><td><a href="https://mariusbock.github.io/wear/">WEAR</a></td><td>22 people, 18 outdoor workout activities</td><td>Non-commercial use only, so for comparison, not for the app.</td></tr>
+</table></div>
+<p>There are three gaps between this data and RepWave:</p>
+<ul>
+<li><b>Placement.</b> RecoFit's sensor sat on the forearm. A wrist adds its own rotation, and the watch can be on either arm. Random rotations and mirroring during training help, but don't replace wrist data.</li>
+<li><b>Sensors.</b> RepWave currently records acceleration only. A gyroscope would have to be added, or left out of the model.</li>
+<li><b>Sample rate.</b> RecGym is 20 Hz. Reps are below about 2 Hz, so downsampling everything to 20 Hz may cost little. That is easy to test.</li>
+</ul>
+
+<h2>Evaluation</h2>
+<ul>
+<li><b>Split by person, never by window.</b> Neighbouring windows from one set are nearly identical, and a random split leaks them into the test set.</li>
+<li><b>Macro F1 over families</b>, so common exercises can't hide rare ones, plus top-3 accuracy.</li>
+<li><b>Coverage at a fixed error rate:</b> with at most 2% wrong automatic picks, how many sets need no tap? That is the number users feel.</li>
+<li><b>Cross-dataset:</b> train on RecoFit, test on RecGym's wrist data for the exercises they share. This is the honest estimate of the placement gap.</li>
+<li><b>An ablation without the prior</b>, to see whether the model does anything the plan doesn't.</li>
+</ul>
+
+<h2>What it can't do</h2>
+<p>Motion won't tell equipment apart reliably, and it won't tell you the load. The weight would still come from your plan and your last session. Leg press and other still-arm exercises stay manual.</p>
+
+<h2>First experiment</h2>
+<p>Baseline features and the small CNN on RecoFit, split by person, eight families. If neither separates them on unseen people, the plan prior alone is the better product: suggest the next planned exercise and skip the model. We'll publish the result here either way.</p>
+
+<div class="end"><p>Know a better dataset, or want to run this with us? <a href="https://github.com/ashishpapanai/RepWAVE/issues">Open an issue</a>. For how counting works today, read <a href="rep-counting.html">counting reps from a wrist accelerometer</a>.</p></div>
+</main>
+</body>
+</html>

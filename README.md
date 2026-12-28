@@ -4,7 +4,7 @@
 
 <h1 align="center">RepWave</h1>
 
-<p align="center"><b>A strength coach on your wrist. Free, private and open source.</b></p>
+<p align="center"><b>A strength coach on your wrist. Private, open source, and free to build yourself.</b></p>
 
 <p align="center">
   <a href="https://ashishpapanai.github.io/RepWAVE/">Website</a> ·
@@ -26,7 +26,7 @@
 - **An AI coach that runs on your phone.** On-device models, or your own Claude or GPT key. It can only choose from 585 real exercises.
 - **Progress you can see.** Workouts as sessions, personal bests, charts, smart weights, warm-ups, supersets and plate math.
 - **Share anywhere.** Strava, Apple Health, Health Connect, or a story image with the muscles you worked.
-- **Yours alone.** No account, no server, no tracking. Your workouts stay on your devices, and every feature is free.
+- **Yours alone.** No account, no server, no tracking. Your workouts stay on your devices.
 
 ## Get it
 
@@ -38,9 +38,14 @@
 | iPhone + Apple Watch | Coming to the App Store. [Build it yourself](https://github.com/ashishpapanai/RepWAVE/wiki/Apple-Watch-and-iPhone) for now. |
 | Amazfit | [Developer build](https://github.com/ashishpapanai/RepWAVE/wiki/Amazfit-Zepp-OS) |
 
+## Price
+
+- **Free:** the web app, and building any of the apps yourself from this repository.
+- **App Store and Google Play (planned):** we may charge about €5 once, to help cover our costs. That would include one year of free updates. No subscription.
+
 ## Learn more
 
-The [wiki](https://github.com/ashishpapanai/RepWAVE/wiki) has the details:
+The [blog](https://ashishpapanai.github.io/RepWAVE/blog/) has engineering notes on the [rep counter](https://ashishpapanai.github.io/RepWAVE/blog/rep-counting.html), the training models, FIT files and exercise recognition. The [wiki](https://github.com/ashishpapanai/RepWAVE/wiki) has the details:
 - [Getting started](https://github.com/ashishpapanai/RepWAVE/wiki/Getting-Started)
 - [Web app](https://github.com/ashishpapanai/RepWAVE/wiki/Web-App)
 - [Sessions and progress](https://github.com/ashishpapanai/RepWAVE/wiki/Sessions-and-Progress)
@@ -59,7 +64,7 @@ for t in Tests/*.mjs; do node $t; done # tests
 bash Apple/install.sh                  # iPhone + Apple Watch (Mac, Xcode, XcodeGen)
 ```
 
-Contributions are welcome: see [Contributing](https://github.com/ashishpapanai/RepWAVE/wiki/Contributing). To keep RepWave free, you can show an optional, dismissible support link by setting `supportUrl` in `web/config.js`.
+Contributions are welcome: see [Contributing](https://github.com/ashishpapanai/RepWAVE/wiki/Contributing). You can show an optional, dismissible support link by setting `supportUrl` in `web/config.js`.
 
 Rep counts and readiness are estimates for general fitness, not medical advice.
 

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Writing a strength workout as a FIT file</title>
+<meta name="description" content="How RepWave encodes sets, reps and weights in a Garmin FIT file by hand, so Strava fills its own exercise log, and the mistakes along the way.">
+<meta name="theme-color" content="#FF2D55">
+<meta property="og:title" content="Writing a strength workout as a FIT file">
+<meta property="og:description" content="How RepWave encodes sets, reps and weights in a Garmin FIT file by hand, so Strava fills its own exercise log, and the mistakes along the way.">
+<meta property="og:image" content="https://ashishpapanai.github.io/RepWAVE/web/icon-512.png">
+<link rel="icon" href="../web/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../web/theme.css">
+<link rel="stylesheet" href="blog.css">
+</head>
+<body>
+<header class="top"><div><a class="brand" href="../"><img src="../web/icon.svg" alt="">RepWave</a><nav><a href="../#features">Features</a><a href="./" aria-current="true">Blog</a><a href="../#privacy">Privacy</a><a href="../#pricing">Pricing</a><a href="../#open">Open source</a><a class="open" href="../app.html#home">Open app</a></nav></div></header>
+<main>
+<h1>Writing a strength workout as a FIT file</h1>
+<p class="meta"><time datetime="2026-12-28">28 December 2026</time> · File formats</p>
+<p class="lead">Strava can show each exercise, set and weight of a gym session, but only if the uploaded file contains them. The format that does is Garmin's binary FIT. We write it ourselves, in Swift and in JavaScript.</p>
+
+<h2>The container</h2>
+<p>A FIT file is a 14-byte header, a stream of records and a CRC-16. Records are self-describing: a <em>definition</em> message declares the layout for a local message type, then compact <em>data</em> messages use it.</p>
+<pre><code>header      14, protocol 0x10, profile, data size, ".FIT", CRC-16
+definition  0x40 | local, 0, endianness, global id, field count,
+            (field, size, base type)…
+data        local, values…
+trailer     CRC-16 of all before it (reflected poly 0xA001)</code></pre>
+
+<p>Each layout is defined only once, so files are tiny: a 12-set workout is 959 bytes. Times are seconds since 31 December 1989 UTC, which is Unix time minus 631,065,600. Every type has an "invalid" value, such as 0xFFFF for a uint16, which is how you say "not measured".</p>
+
+<h2>One set</h2>
+<p>The useful part is global message 225, <code>set</code>:</p>
+<div class="scroll"><table>
+<tr><th>Field</th><th>Meaning</th><th>Encoding</th></tr>
+<tr><td>0</td><td>duration</td><td>uint32, milliseconds</td></tr>
+<tr><td>3</td><td>repetitions</td><td>uint16</td></tr>
+<tr><td>4</td><td>weight</td><td>uint16, kg × 16</td></tr>
+<tr><td>5</td><td>type</td><td>0 rest, 1 active</td></tr>
+<tr><td>6</td><td>start time</td><td>uint32</td></tr>
+<tr><td>7, 8</td><td>exercise category, exercise</td><td>uint16 each; 65534 is "unknown"</td></tr>
+<tr><td>10</td><td>order</td><td>uint16</td></tr>
+</table></div>
+<p>RepWave stores when a set happened, not how long it took. The writer assumes 3 seconds a rep, between 15 and 120 seconds, never overlapping the next set, and fills the space between with rest sets. After the sets come one lap, one session (sport 10, sub-sport 20: strength training) and one activity message.</p>
+
+<h2>What went wrong</h2>
+<ul>
+<li><b>"Too few data points."</b> Our first files had only a handful of <code>record</code> messages, and Strava rejected them. With no records at all, the same workout is accepted.</li>
+<li><b>Exercises shown as "Unknown".</b> FIT has no free-text exercise. It has a fixed list of category and exercise numbers, and a set without a known pair shows as unknown.</li>
+</ul>
+
+<h2>Mapping names to numbers</h2>
+<p>All 585 catalogue exercises have a pair in <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/Apple/Phone/FitExercises.json"><code>FitExercises.json</code></a>; barbell bench press, for example, is category 0, exercise 1. Names you type yourself go through a fallback chain:</p>
+<ol>
+<li>exact match, then common gym names ("bicep curl", "hip thrust")</li>
+<li>the shortest catalogue name containing every word you typed</li>
+<li>the entry with the best word overlap, where the movement word must match:</li>
+</ol>
+<pre><code>score = shared + sharedMoves - 0.3 · (words in candidate - shared)</code></pre>
+
+<p>Words are normalised first ("flyes" to "fly", "RDL" to "romanian deadlift"). Requiring a shared movement word stops "cable something" from matching any cable exercise. The list is fixed, so some exercises still land on the closest relative rather than an exact match.</p>
+
+<h2>Keeping two writers identical</h2>
+<p>With two implementations, drift is the risk. We compared them on the same workout and the output was byte-for-byte identical, as were the mappings for 636 exercise names. For a binary format, "same bytes" is the simplest test there is.</p>
+
+<div class="end"><p>Source: <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/web/fit.js"><code>fit.js</code></a>, <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/Apple/Phone/FitFile.swift"><code>FitFile.swift</code></a>, <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/Tests/post.mjs"><code>post.mjs</code></a>.</p></div>
+</main>
+</body>
+</html>
