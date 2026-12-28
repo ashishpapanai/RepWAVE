@@ -43,8 +43,8 @@ enum CountMode: String, CaseIterable, Identifiable {
             motion.deviceMotionUpdateInterval = 0.02
             motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
                 guard let self, let data, self.phase == .counting else { return }
-                let a = data.userAcceleration
-                self.detector.push(data.timestamp, a.x, a.y, a.z)
+                let a = data.userAcceleration, down = data.gravity   // the counter works on motion with gravity in it
+                self.detector.push(data.timestamp, a.x + down.x, a.y + down.y, a.z + down.z)
                 let why = self.setEnd.check(data.timestamp, self.detector)
                 if self.setEnd.kept > self.reps { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
                 self.reps = self.setEnd.kept
@@ -176,7 +176,7 @@ struct TrainScreen: View {
             countRing
             switch counter.phase {
             case .idle:
-                Button { setStart = .now; message = ""; counter.begin(threshold: lift?.threshold ?? 0.3, cooldown: lift?.cooldown ?? 0.8) } label: {
+                Button { setStart = .now; message = ""; counter.begin(threshold: lift?.threshold ?? 0.2, cooldown: lift?.cooldown ?? 1.1) } label: {
                     Label("Start set", systemImage: "play.fill").frame(maxWidth: .infinity).bold()
                 }
                 .buttonStyle(.borderedProminent).tint(.green).controlSize(.large).disabled(!counter.available)
@@ -295,6 +295,6 @@ struct TrainScreen: View {
 
     /// After rest: hands-free with the phone strapped on; manual waits for you.
     private func nextSet() {
-        if mode == .phone { setStart = .now; counter.begin(threshold: lift?.threshold ?? 0.3, cooldown: lift?.cooldown ?? 0.8) }
+        if mode == .phone { setStart = .now; counter.begin(threshold: lift?.threshold ?? 0.2, cooldown: lift?.cooldown ?? 1.1) }
     }
 }

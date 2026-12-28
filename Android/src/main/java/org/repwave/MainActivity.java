@@ -113,9 +113,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
     void startSet(){
-        Sensor sensor=sensors.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
-        raw=sensor==null;gravity=null;
-        if(raw)sensor=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        Sensor sensor=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);   // the counter needs gravity in the signal
+        raw=true;gravity=null;
         if(sensor==null || !sensors.registerListener(this,sensor,20000)){
             text("Motion unavailable. Use manual set.");return;
         }

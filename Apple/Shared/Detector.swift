@@ -1,5 +1,8 @@
 import Foundation
 
+/// Counts reps from acceleration in g that still contains gravity (Core Motion's gravity + userAcceleration):
+/// the way gravity swings as the forearm turns is the clearest rep signal there is.
+/// Same rule as Counter in Zepp/page/counter.js, with raw = true.
 struct Detector {
     private struct Axis {
         var filtered = 0.0
@@ -8,28 +11,31 @@ struct Detector {
         var time = 0.0
     }
     private var axes = Array(repeating: Axis(), count: 3)
+    private var gravity = [0.0, 0.0, 0.0]
     private var last = -Double.infinity
     private var previous: Double?
     private(set) var reps = 0
-    /// Most active axis right now, its energy, and the axis the last rep came from (for SetEnd).
+    /// Most active axis right now, its energy, and how strong the last rep was (for SetEnd).
     private(set) var best = 0
     private(set) var energy = 0.0
-    private(set) var repAxis = 0
+    private(set) var repPeak = 0.0
     let threshold: Double
 
     let cooldown: Double
-    init(threshold: Double = 0.4, cooldown: Double = 0.8) { self.threshold = threshold; self.cooldown = cooldown }
+    init(threshold: Double = 0.2, cooldown: Double = 1.1) { self.threshold = threshold; self.cooldown = cooldown }
 
     mutating func push(_ t: Double, _ x: Double, _ y: Double, _ z: Double) {
-        if let previous {
-            guard t > previous else { return }
-            if t - previous > 0.25 { axes = Array(repeating: Axis(), count: 3) }
-        }
+        if let previous, t <= previous { return }
+        let dt = previous.map { t - $0 } ?? .infinity
+        if dt > 0.25 { axes = Array(repeating: Axis(), count: 3); gravity = [x, y, z] }
         previous = t
+        let steps = min(dt, 1) * 50   // the filters are set for 50 Hz
+        let slow = 1 - pow(0.975, steps), smooth = 1 - pow(0.8, steps), long = 1 - pow(0.993, steps)
         for (i, v) in [x,y,z].enumerated() {
             var a = axes[i]
-            a.filtered += 0.2 * (v - a.filtered)
-            a.energy = 0.98 * a.energy + 0.02 * a.filtered * a.filtered
+            gravity[i] += slow * (v - gravity[i])
+            a.filtered += smooth * (v - gravity[i] - a.filtered)
+            a.energy += long * (a.filtered * a.filtered - a.energy)   // about 3 s, so the main axis stays put
             if a.filtered >= threshold && a.filtered > a.peak {
                 a.peak = a.filtered
                 a.time = t
@@ -43,48 +49,59 @@ struct Detector {
             if dominant == i && axes[i].time - last >= cooldown {
                 reps += 1
                 last = axes[i].time
-                repAxis = i
+                repPeak = axes[i].peak
             }
             axes[i].peak = 0
         }
     }
 }
 
-/// Ends a set without a tap (same rule as SetEnd in Zepp/page/counter.js, tested in Tests/setend.mjs).
-/// Learns the rhythm of the reps, then calls the set done when no rep comes for 2.2 rep-times
-/// (2.5 to 8 s), or when the arm moves mostly along a different axis than the reps did for 1.5
-/// rep-times (e.g. racking the weights or walking off). Reps counted during that different movement
-/// are dropped: `kept` is the count to save. Before the first rep it waits.
+/// Ends a set without a tap, and decides which reps belong to it. The set is the steady run of similar
+/// reps: at least 0.7 of the usual strength, with pauses up to 2.5 rep-times. It is over when nothing has
+/// joined that run for 2.2 rep-times (6 to 8 s; always 8 s before the fourth rep), either because the arm
+/// went still ("idle") or because it is doing something else, like racking the weight ("different").
+/// `kept` counts live, and becomes the size of the run when the set ends, so stray movements before or
+/// after the set are dropped. Before the first rep it waits, so you can get into position.
+/// Same rule as SetEnd in Zepp/page/counter.js, tested in Tests/setend.mjs.
 struct SetEnd {
     enum Reason { case idle, different }
     private var times: [Double] = []
-    private var axes: [Int] = []
-    private var offSince: Double?
+    private var peaks: [Double] = []
     private var seen = 0
+    private var run = (count: 0, end: 0.0, gap: 0.0)
     private(set) var kept = 0
 
-    private var usual: Int? {
-        guard times.count >= 3 else { return nil }
-        let count = (0..<3).map { a in axes.filter { $0 == a }.count }
-        return count.firstIndex(of: count.max()!)
-    }
-
     mutating func check(_ t: Double, _ d: Detector) -> Reason? {
-        let usual = self.usual
         if d.reps > seen {
             seen = d.reps
-            if usual == nil || d.repAxis == usual { times.append(t); axes.append(d.repAxis); kept = times.count; offSince = nil }
+            times.append(t); peaks.append(d.repPeak)
+            kept = times.count
+            run = steadyRun()
         }
-        guard let last = times.last else { return nil }
-        if times.count == 1 { return t - last >= 8 ? .idle : nil }
-        let gaps = (max(1, times.count - 5)..<times.count).map { times[$0] - times[$0 - 1] }.sorted()
-        let beat = gaps[gaps.count / 2]
-        if t - last >= min(8, max(2.5, 2.2 * beat)) { return .idle }
-        let moving = d.energy > pow(0.35 * d.threshold, 2)
-        if let usual, d.best != usual, moving {
-            if offSince == nil { offSince = t }
-            if t - offSince! >= max(1.5, 1.5 * beat) { return .different }
-        } else { offSince = nil }
-        return nil
+        guard let last = times.last, t - run.end >= (times.count < 4 ? 8 : min(8, max(6, 2.2 * run.gap))) else { return nil }
+        kept = run.count
+        return run.end == last ? .idle : .different
     }
+
+    /// The longest stretch of similar reps without a long pause, plus neighbouring stretches of 3 or more.
+    private func steadyRun() -> (count: Int, end: Double, gap: Double) {
+        let n = times.count, last = times[n - 1]
+        guard n >= 4 else { return (n, last, 0) }
+        let usual = Self.median(peaks), strong = times.indices.filter { peaks[$0] >= 0.7 * usual }.map { times[$0] }
+        guard strong.count >= 3 else { return (n, last, 0) }
+        let gap = Self.median(zip(strong.dropFirst(), strong).map { $0 - $1 })
+        var runs = [[strong[0]]]
+        for i in 1..<strong.count {
+            if strong[i] - strong[i - 1] > 2.5 * gap { runs.append([]) }
+            runs[runs.count - 1].append(strong[i])
+        }
+        var from = 0
+        for i in runs.indices where runs[i].count > runs[from].count { from = i }
+        var to = from
+        while from > 0, runs[from - 1].count >= 3 { from -= 1 }
+        while to < runs.count - 1, runs[to + 1].count >= 3 { to += 1 }
+        let count = runs[from...to].reduce(0) { $0 + $1.count }
+        return count < 4 ? (n, last, gap) : (count, runs[to].last!, gap)
+    }
+    private static func median(_ list: [Double]) -> Double { list.sorted()[list.count / 2] }
 }

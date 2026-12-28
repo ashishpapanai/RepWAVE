@@ -26,10 +26,10 @@ let r = run([reps(2, 10), still(20)])
 assert.equal(r.why, 'idle'); assert.equal(r.reps, 10)
 assert.ok(r.t > 20 && r.t < 26, `idle end at ${r.t.toFixed(1)}`)
 
-// Reps then walking away (motion on another axis): ends sooner, as a different movement
+// Reps then walking away (motion on another axis): ends as well, and walking adds no reps
 r = run([reps(2, 10), walk(20)])
 assert.ok(r.why, 'walking off must end the set'); assert.equal(r.reps, 10)
-assert.ok(r.t < 24, `different end at ${r.t.toFixed(1)}`)
+assert.ok(r.t < 28, `different end at ${r.t.toFixed(1)}`)
 
 // Slow 4 s reps never end the set early
 r = run([reps(4, 8), still(30)])
@@ -42,5 +42,18 @@ assert.equal(r.reps, 5); assert.ok(r.t > 30, `ended during setup at ${r.t.toFixe
 // A single rep then nothing: ends after 8 s
 r = run([reps(2, 1), still(20)])
 assert.equal(r.why, 'idle'); assert.ok(r.t >= 9 && r.t < 11, `single rep end at ${r.t.toFixed(1)}`)
+
+// Putting the weight down after the set: late or much weaker "reps" at the end are dropped
+{
+  const c = new Counter(0.2, 1), e = new SetEnd()
+  c.raw = true
+  const peaks = [...Array.from({length: 8}, (_, i) => [1 + 2 * i, 0.7]), [17.5, 0.35], [21, 0.7]]
+  let why = '', t = 0
+  for (; t < 40 && !why; t += 0.02) {
+    c.push(t, peaks.reduce((v, [at, size]) => v + size * Math.exp(-(((t - at) / 0.25) ** 2)), 0), 0, 1)
+    why = e.check(t, c)
+  }
+  assert.ok(why); assert.ok(c.reps > 8, 'the stray movements do cross the threshold'); assert.equal(e.kept, 8)
+}
 
 console.log('Auto-end checks passed')

@@ -6,13 +6,14 @@ def save(path,data):
 def encode(a):return json.dumps(a,ensure_ascii=False,separators=(',',':'))
 rows=json.load(open('Data/strength.json'))
 rows.append(dict(id='repwave-band-curl',name='Standing band curl',primaryMuscles=['biceps'],secondaryMuscles=['forearms'],equipment='bands',level='beginner',force='pull',mechanic='isolation',instructions=['Stand on the middle of an intact band and keep elbows close as you curl.']))
+# Peak threshold (g, with gravity in the signal) and shortest time between reps (s). Fitted on RecoFit.
 profiles={
 'manual':(0.35,0.9,'Little or inconsistent wrist travel. Count manually.','Relying on wrist movement or rushing the return.'),
-'arc':(0.2,0.75,'Wrist follows an arc.','Swinging the torso to gain momentum.'),
-'press':(0.25,0.85,'Repeated outward or upward drive.','Letting the wrists collapse or bouncing at the bottom.'),
-'pull':(0.2,0.85,'Handle travels toward the torso.','Jerking the load or leaning back for momentum.'),
-'lower':(0.15,1.05,'Wrist travels with the torso. Verify each set.','Rushing the descent or losing balance.'),
-'mixed':(0.25,0.9,'Variable wrist path. Verify each set.','Using momentum instead of controlling the return.')}
+'arc':(0.2,1.0,'Wrist follows an arc.','Swinging the torso to gain momentum.'),
+'press':(0.12,1.15,'Repeated outward or upward drive.','Letting the wrists collapse or bouncing at the bottom.'),
+'pull':(0.2,1.0,'Handle travels toward the torso.','Jerking the load or leaning back for momentum.'),
+'lower':(0.18,1.3,'Wrist travels with the torso. Verify each set.','Rushing the descent or losing balance.'),
+'mixed':(0.2,1.1,'Variable wrist path. Verify each set.','Using momentum instead of controlling the return.')}
 def classify(name,m='',e=''):
  n=name.lower()
  has=lambda regex:re.search(regex,n)
@@ -38,6 +39,7 @@ for r in rows:
 assert len({r['name'] for r in rows})==len(rows)==585
 save('Apple/Shared/Exercises.json',encode(rows))
 save('Android/src/main/assets/catalog.json',encode(rows))
+save('Android/wear/app/src/main/assets/counter.json',encode({r['name']:[r['threshold'],r['cooldown']] for r in rows})+'\n')
 save('Zepp/page/catalog.js','export default '+encode([[r['name'],r['threshold'],r['cooldown'],r['profile']] for r in rows])+'\n')
 def tags(r):
  s=' '.join([r['name'],r['equipment'],*r['primaryMuscles']]).lower().replace('body only','bodyweight')

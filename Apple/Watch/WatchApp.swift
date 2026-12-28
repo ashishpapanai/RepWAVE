@@ -121,7 +121,7 @@ struct SetScreen: View {
         self.onAdvance = onAdvance
         let match = Lift.find(exercise.name)
         lift = match
-        _threshold = State(initialValue: match?.threshold ?? 0.4)
+        _threshold = State(initialValue: match?.threshold ?? 0.2)
     }
 
     var body: some View {
@@ -254,7 +254,7 @@ struct SetScreen: View {
     }
 
     private func begin() {
-        Task { await recorder.start(threshold: threshold, cooldown: lift?.cooldown ?? 0.8) }
+        Task { await recorder.start(threshold: threshold, cooldown: lift?.cooldown ?? 1.1) }
     }
 
     private func save(resting: Bool) {

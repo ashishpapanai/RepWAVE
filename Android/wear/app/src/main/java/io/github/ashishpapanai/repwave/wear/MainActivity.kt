@@ -71,13 +71,18 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     override fun onPause() { super.onPause(); sensors.unregisterListener(this) }
 
+    /** Peak threshold (g) and shortest time between reps (s) for an exercise, from Data/build.py. */
+    private val presets by lazy { JSONObject(assets.open("counter.json").bufferedReader().use { it.readText() }) }
+    private fun settings(exercise: String) =
+        presets.optJSONArray(exercise)?.let { it.getDouble(0) to it.getDouble(1) } ?: (0.2 to 1.1)
+
     private fun startCounting(threshold: Double, cooldown: Double) {
         counter = Counter(threshold, cooldown); setEnd = SetEnd(); ended.value = null; reps.intValue = 0; beats.clear(); t0 = 0L
-        sensors.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
     private fun stopCounting() {
-        sensors.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)?.let { sensors.unregisterListener(this, it) }
+        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sensors.unregisterListener(this, it) }
         counter = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -85,7 +90,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
             Sensor.TYPE_HEART_RATE -> if (e.values[0] > 0) { bpm.value = e.values[0].toInt(); if (counter != null) beats += e.values[0].toInt() }
-            Sensor.TYPE_LINEAR_ACCELERATION -> counter?.let { c ->
+            Sensor.TYPE_ACCELEROMETER -> counter?.let { c ->
                 if (t0 == 0L) t0 = e.timestamp
                 val g = 9.80665
                 val t = (e.timestamp - t0) / 1e9
@@ -155,7 +160,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     @Composable
     private fun SetScreen(name: String, autoStart: Boolean, startKg: Double, back: () -> Unit) {
         var phase by remember { mutableStateOf(Phase.Ready) }
-        var threshold by remember { mutableDoubleStateOf(0.4) }
+        var threshold by remember { mutableDoubleStateOf(settings(name).first) }
         var count by remember { mutableIntStateOf(3) }
         var kg by remember { mutableDoubleStateOf(if (startKg > 0) startKg else lastWeight(name)?.first ?: 0.0) }
         var rpe by remember { mutableDoubleStateOf(lastWeight(name)?.second ?: 8.0) }
@@ -171,7 +176,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         LaunchedEffect(phase, r) { Link.sendLive(this@MainActivity, name, r, phase.name.lowercase(), hr) }
         LaunchedEffect(phase) {
             when (phase) {
-                Phase.Countdown -> { while (count > 0) { haptic(Haptic.Countdown); delay(1000); count-- }; started = Instant.now(); startCounting(threshold, 0.8); haptic(Haptic.Start); phase = Phase.Recording }
+                Phase.Countdown -> { while (count > 0) { haptic(Haptic.Countdown); delay(1000); count-- }; started = Instant.now(); startCounting(threshold, settings(name).second); haptic(Haptic.Start); phase = Phase.Recording }
                 Phase.Review -> { auto = 5; while (auto > 0) { delay(1000); if (phase != Phase.Review || auto == 0) return@LaunchedEffect; auto-- }
                     if (r > 0) { saveSet(name, r, kg, rpe, started); rest = 60; phase = Phase.Rest } }
                 Phase.Rest -> { while (rest > 0) { delay(1000); if (phase != Phase.Rest) return@LaunchedEffect; rest-- }; haptic(Haptic.RestOver); begin() }

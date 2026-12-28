@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Counting reps from a wrist accelerometer</title>
-<meta name="description" content="A per-axis low-pass filter, an energy estimate and a peak detector with hysteresis: how RepWave counts reps, ends sets and tunes itself.">
+<meta name="description" content="How RepWave counts reps with three filters and a peak detector, what happened when we tested it on 94 people, and the mistake that test found.">
 <meta name="theme-color" content="#FF2D55">
 <meta property="og:title" content="Counting reps from a wrist accelerometer">
-<meta property="og:description" content="A per-axis low-pass filter, an energy estimate and a peak detector with hysteresis: how RepWave counts reps, ends sets and tunes itself.">
+<meta property="og:description" content="How RepWave counts reps with three filters and a peak detector, what happened when we tested it on 94 people, and the mistake that test found.">
 <meta property="og:image" content="https://ashishpapanai.github.io/RepWAVE/web/icon-512.png">
 <link rel="icon" href="../web/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../web/theme.css">
@@ -25,27 +25,29 @@ select{font:inherit;color:var(--label);background:var(--fill);border:0;border-ra
 <main>
 <h1>Counting reps from a wrist accelerometer</h1>
 <p class="meta"><time datetime="2026-12-28">28 December 2026</time> · Signal processing</p>
-<p class="lead">RepWave's rep counter has no neural network. It is three one-pole filters, an axis selector and a peak detector, about 40 lines, in constant memory. This post covers the signal chain, how a set ends by itself, how the parameters are fitted to a person, and where it fails.</p>
+<p class="lead">RepWave's rep counter has no neural network. It is three one-pole filters, an axis selector and a peak detector. We tested it on 649 labelled sets from Microsoft's RecoFit dataset, found that our main assumption was wrong, and fixed it. The counter went from 22% to 80% of sets within one rep.</p>
 
-<h2>Input</h2>
-<p>The input is three-axis acceleration in g. On iPhone and Apple Watch it is Core Motion's <code>userAcceleration</code> at 50 Hz, on Wear OS <code>TYPE_LINEAR_ACCELERATION</code>, and in the browser <code>DeviceMotionEvent.acceleration</code>. All three already have gravity removed. Amazfit watches, and browsers that only report <code>accelerationIncludingGravity</code>, give raw data, so the counter subtracts a slow running estimate of gravity first.</p>
+<h2>The mistake: throwing gravity away</h2>
+<p>Phones and watches can report acceleration with gravity already removed: <code>userAcceleration</code> on Apple devices, <code>TYPE_LINEAR_ACCELERATION</code> on Android. It looks like the clean signal, so we used it. It is the wrong one.</p>
+<p>In a curl, your forearm rotates through 90 degrees or more. Seen from the sensor, gravity swings from one axis to another and back, about 1 g of change per rep, however slowly you lift. The linear acceleration of a controlled curl is much smaller, and shrinks with the square of the tempo. By removing gravity we removed most of the signal.</p>
+<p>So the counter now takes the full signal everywhere: <code>gravity + userAcceleration</code> at 50 Hz on iPhone and Apple Watch, <code>TYPE_ACCELEROMETER</code> on Wear OS, and <code>accelerationIncludingGravity</code> in the browser. A slow filter then removes only the constant part.</p>
 
 <h2>The signal chain</h2>
 <p>Every filter is a one-pole IIR. Browsers don't deliver samples at a fixed rate, so the JavaScript version scales each coefficient by the actual time step <code>dt</code>, with 50 Hz as the reference:</p>
 <pre><code>// per axis i
-g[i] += (1 - 0.975^(50·dt)) · (a[i] - g[i])         // gravity (raw)
+g[i] += (1 - 0.975^(50·dt)) · (a[i] - g[i])         // constant part
 s[i] += (1 - 0.8^(50·dt))   · (a[i] - g[i] - s[i])  // smoothed
-E[i] += (1 - 0.98^(50·dt))  · (s[i]² - E[i])        // energy
+E[i] += (1 - 0.993^(50·dt)) · (s[i]² - E[i])        // energy
 dominant = argmax E[i]</code></pre>
 
 <div class="scroll"><table>
 <tr><th>Filter</th><th>Coefficient</th><th>Time constant</th><th>−3 dB cutoff</th></tr>
-<tr><td>Gravity</td><td>0.975</td><td>0.79 s</td><td>0.20 Hz</td></tr>
+<tr><td>Constant part</td><td>0.975</td><td>0.79 s</td><td>0.20 Hz</td></tr>
 <tr><td>Smoothing</td><td>0.8</td><td>0.090 s</td><td>1.8 Hz</td></tr>
-<tr><td>Energy</td><td>0.98</td><td>0.99 s</td><td>0.16 Hz</td></tr>
+<tr><td>Energy</td><td>0.993</td><td>2.8 s</td><td>0.06 Hz</td></tr>
 </table></div>
 <p>A 1.8 Hz cutoff is low, but so are reps: a 2-second rep is 0.5 Hz. The smoothing filter passes 96% of its amplitude at that tempo, 87% at one rep a second and 82% at 0.8 s. Tremor and impact noise sit well above it.</p>
-<p>The peak detector works on the signed, smoothed value of each axis, not on the magnitude |a|. Magnitude looks tempting because it ignores orientation, but it rectifies the signal: the push and the brake of one rep both become positive peaks, and you count twice. Choosing the axis with the most energy gives most of the orientation tolerance without that problem.</p>
+<p>The peak detector works on the signed, smoothed value of each axis, not on the magnitude |a|. Magnitude looks tempting because it ignores orientation, but it rectifies the signal: the push and the brake of one rep both become positive peaks, and you count twice. Choosing the axis with the most energy gives most of the orientation tolerance without that problem. The energy has a long memory, about 3 seconds, so the dominant axis doesn't flip in the middle of a rep.</p>
 
 <h2>Peak detection</h2>
 <pre><code>if (s[i] &gt;= h &amp;&amp; s[i] &gt; peak[i]) { peak[i] = s[i]; time[i] = t }
@@ -58,33 +60,37 @@ if (peak[i] &gt; 0 &amp;&amp; s[i] &lt; 0.55·h) {   // re-arm below 55% of h
 <p>The gap between <code>h</code> and <code>0.55·h</code> stops noise around the threshold from producing several crossings. <code>gap</code> is a refractory period. A gap in the data longer than 250 ms resets the filters. The defaults come from the exercise's motion profile:</p>
 <div class="scroll"><table>
 <tr><th>Profile</th><th>Exercises</th><th>Threshold h</th><th>Refractory gap</th></tr>
-<tr><td>arc (curls, raises)</td><td>142</td><td>0.20 g</td><td>0.75 s</td></tr>
-<tr><td>press</td><td>80</td><td>0.25 g</td><td>0.85 s</td></tr>
-<tr><td>pull</td><td>58</td><td>0.20 g</td><td>0.85 s</td></tr>
-<tr><td>lower body</td><td>60</td><td>0.15 g</td><td>1.05 s</td></tr>
-<tr><td>mixed</td><td>76</td><td>0.25 g</td><td>0.90 s</td></tr>
-<tr><td>manual (tap instead)</td><td>169</td><td colspan="2">not counted by default</td></tr>
+<tr><td>arc (curls, raises)</td><td>142</td><td>0.20 g</td><td>1.00 s</td></tr>
+<tr><td>press</td><td>80</td><td>0.12 g</td><td>1.15 s</td></tr>
+<tr><td>pull</td><td>58</td><td>0.20 g</td><td>1.00 s</td></tr>
+<tr><td>lower body</td><td>60</td><td>0.18 g</td><td>1.30 s</td></tr>
+<tr><td>mixed</td><td>76</td><td>0.20 g</td><td>1.10 s</td></tr>
+<tr><td>manual (tap instead)</td><td>169</td><td>0.35 g</td><td>0.90 s, if you try the sensor anyway</td></tr>
 </table></div>
 
 <h2>Try it</h2>
-<p>This runs the production <code>Counter</code> and <code>SetEnd</code> classes on synthetic 50 Hz data. Switch to the double-peaked set to see the main failure mode, then fix it with either slider.</p>
+<p>This runs the production <code>Counter</code> and <code>SetEnd</code> classes on synthetic 50 Hz data (without gravity, to keep the plot readable). Switch to the double-peaked set to see the counter's main failure mode, and fix it with either slider. "Kept" is the count after the end rule below, which often repairs it by itself.</p>
 <figure>
 <label for="sig" style="margin:0 0 14px">Signal <select id="sig"><option value="0">8 reps, then racking the weight</option><option value="1">10 reps with two peaks each</option></select></label>
-<div class="read"><span><b id="n">0</b> counted, <span id="truth"></span> true</span><span id="why"></span></div>
+<div class="read"><span><b id="n">0</b> counted · <span id="kept"></span> kept · <span id="truth"></span> true</span><span id="why"></span></div>
 <canvas id="c" role="img" aria-label="Synthetic acceleration, the smoothed signal and a marker on every counted rep"></canvas>
 <label for="th">Threshold h: <span id="tv"></span> g<input type="range" id="th" min="0.05" max="0.6" step="0.01" value="0.2"></label>
-<label for="cd">Refractory gap: <span id="cv"></span> s<input type="range" id="cd" min="0.3" max="2" step="0.05" value="0.75"></label>
+<label for="cd">Refractory gap: <span id="cv"></span> s<input type="range" id="cd" min="0.3" max="2" step="0.05" value="1"></label>
 <figcaption>Pale: input on the lifting axis. Pink: the smoothed signal. Grey: a second axis. Dashed: h and 0.55·h. Shaded: after the set was ended.</figcaption>
 </figure>
 
 <h2>Ending the set</h2>
-<p><code>SetEnd</code> keeps the time and axis of every counted rep. The beat is the median of up to the last five intervals, so one long pause doesn't shift it. The set ends on either of two conditions:</p>
-<pre><code>idle:       t - lastRep &gt;= clamp(2.2 · beat, 2.5 s, 8 s)
-            (8 s after a single rep)
-different:  dominant axis != usual axis, and E &gt; (0.35·h)²,
-            continuously for max(1.5 s, 1.5 · beat)</code></pre>
+<p>Counting is the easier half. The app also has to notice when you stop, without a tap, and people don't freeze after the last rep. They rack the weight, stretch and shake out their arms, and some of that looks like reps. <code>SetEnd</code> looks for the steady run of similar reps:</p>
+<pre><code>strong = reps with peak &gt;= 0.7 · median(peak)
+gap    = median time between strong reps
+run    = longest stretch of strong reps with pauses &lt;= 2.5 · gap,
+         plus neighbouring stretches of 3 or more
 
-<p>"Usual axis" is the most common axis of the reps so far, once there are three. From then on, peaks on another axis are not added to the saved count, which is what keeps racking the bar from becoming rep 11. Before the first rep neither condition can fire, so you can take your time getting into position.</p>
+set over when  t - end(run) &gt;= clamp(2.2 · gap, 6 s, 8 s)
+               (8 s before the fourth rep)
+count          = size of run
+</code></pre>
+<p>An earlier version ended the set when the dominant axis changed, and ignored reps on any other axis. That rule alone cost 11 points of accuracy, so it's gone.</p>
 
 <h2>Fitting it to a person</h2>
 <p>When the phone does the counting in the web or Android app, the raw samples of the last five sets per exercise stay on the device with the count you confirmed. That is a tiny labelled dataset, and there are only two parameters, so a grid search over the real counter is enough:</p>
@@ -95,22 +101,44 @@ different:  dominant axis != usual axis, and E &gt; (0.35·h)²,
 <p>A synthetic example, using three sets (8, 10 and 9 reps) where each rep has a second, weaker peak:</p>
 <div class="scroll"><table>
 <tr><th>Second peak</th><th>Default count</th><th>Fitted h, gap</th><th>Error before → after</th></tr>
-<tr><td>0.25 g</td><td>16, 20, 18</td><td>0.21 g, 0.75 s</td><td>27 → 0</td></tr>
-<tr><td>0.35 g</td><td>16, 20, 18</td><td>0.29 g, 0.75 s</td><td>27 → 0</td></tr>
-<tr><td>0.45 g</td><td>16, 20, 18</td><td>0.20 g, 0.95 s</td><td>27 → 0</td></tr>
+<tr><td>0.35 g</td><td>16, 20, 18</td><td>0.26 g, 1.00 s</td><td>27 → 0</td></tr>
+<tr><td>0.45 g</td><td>16, 20, 18</td><td>0.32 g, 1.00 s</td><td>27 → 0</td></tr>
+<tr><td>0.55 g</td><td>16, 20, 18</td><td>0.20 g, 1.25 s</td><td>27 → 0</td></tr>
 </table></div>
-<p>For the first two it separates the peaks by height. For the third the heights are too close, so it uses time instead. This is training error on clean synthetic data. It shows the search works, not how accurate it is on people.</p>
+<p>For the first two it separates the peaks by height. For the third the heights are too close, so it uses time instead. This shows that the search works, not how much it helps real people.</p>
 
-<h2>What is tested, and what isn't</h2>
-<p>The test suite runs all 416 sensor-counted exercises through 0.55 g, 2-second sine reps on each axis, with and without gravity: 2,496 traces, each of which must give exactly 8. Other tests cover set endings, slow 4-second reps, walking away and long set-ups. The rules exist in JavaScript, Swift and Kotlin.</p>
-<p><b>We have no accuracy figure on real people.</b> Synthetic traces catch bugs, not messy human movement. Known weak spots:</p>
+<h2>Results on real people</h2>
+<p><a href="https://github.com/microsoft/Exercise-Recognition-from-Wearable-Sensors">RecoFit</a> has 50 Hz accelerometer and gyroscope recordings with rep counts. We used complete right-arm sets of exercises RepWave counts by sensor, each followed by 12 to 30 seconds of what the person did next: 649 sets. Sets without that follow-up were left out. "Counter" is the count at the labelled end of the set. "Full app" also has to find that end by itself.</p>
+<div class="scroll"><table>
+<tr><th>Version</th><th>Counter, within 1 rep</th><th>Counter, exact</th><th>Full app, within 1 rep</th><th>Ended over 2 s early</th></tr>
+<tr><td>Old, gravity removed</td><td>22%</td><td>10%</td><td>14%</td><td>43%</td></tr>
+<tr><td>Old, with gravity</td><td>59%</td><td>39%</td><td>39%</td><td>32%</td></tr>
+<tr><td><b>New</b></td><td><b>80%</b> (76–83)</td><td><b>53%</b></td><td><b>59%</b> (55–63)</td><td><b>13%</b></td></tr>
+</table></div>
+<p>Brackets are 95% intervals, resampling people rather than sets. The gravity-free input was reconstructed from the gyroscope, so it approximates what Apple and Android provide. Other versions of that reconstruction did even worse.</p>
+<p>The new defaults were chosen on this data, so we also checked them with five-fold cross-validation, split by person. The counter kept its 80%. The full app dropped to about 55%, so treat 59% as slightly optimistic.</p>
+<div class="scroll"><table>
+<tr><th>Exercise</th><th>Sets</th><th>Counter before</th><th>Counter now</th><th>Full app now</th></tr>
+<tr><td>Two-arm dumbbell curl</td><td>40</td><td>0%</td><td>100%</td><td>95%</td></tr>
+<tr><td>Kettlebell swing</td><td>31</td><td>13%</td><td>100%</td><td>97%</td></tr>
+<tr><td>Lateral raise</td><td>32</td><td>22%</td><td>94%</td><td>88%</td></tr>
+<tr><td>Squat</td><td>24</td><td>42%</td><td>96%</td><td>67%</td></tr>
+<tr><td>Shoulder press (dumbbell)</td><td>45</td><td>64%</td><td>80%</td><td>29%</td></tr>
+<tr><td>Chest press (rack)</td><td>30</td><td>0%</td><td>67%</td><td>50%</td></tr>
+<tr><td>Lunge (alternating)</td><td>41</td><td>2%</td><td>63%</td><td>39%</td></tr>
+<tr><td>Shoulder press (squat rack)</td><td>31</td><td>6%</td><td>52%</td><td>29%</td></tr>
+</table></div>
+<p>For comparison, the RecoFit authors report 93% within one rep with their own, trained method. We are not there.</p>
+
+<h2>What still fails</h2>
 <ul>
-<li><b>Slow, smooth reps.</b> For a fixed range of motion, peak acceleration falls with the square of the tempo. Twice as slow means a quarter of the signal, which can drop below h.</li>
-<li><b>Two-phase lifts.</b> A pause or a bounce gives two peaks. The refractory gap or calibration has to absorb it.</li>
-<li><b>Rotation mid-rep.</b> If the forearm turns a lot, energy moves between axes and the dominant axis can flip.</li>
+<li><b>Finding the end.</b> This is now the biggest source of error: 80% becomes 59%. We tried waiting longer and letting a set resume. Neither helped much.</li>
+<li><b>Presses.</b> The forearm stays vertical, so gravity barely moves and only the weaker linear signal is left.</li>
+<li><b>Very fast reps.</b> Below 1.5 seconds a rep, the refractory gap starts to swallow real reps: 52% within one on 25 sets.</li>
 <li><b>A still arm.</b> A leg press gives the wrist almost nothing. That is why 169 exercises default to tapping.</li>
-<li><b>Sample rate.</b> The Swift version uses fixed per-sample coefficients, so its cutoff is only right at 50 Hz.</li>
+<li><b>Forearm is not wrist.</b> RecoFit's sensor sat on the forearm. That is close to a strapped-on phone, but a watch may do better or worse.</li>
 </ul>
+<p>The rules exist in JavaScript, Swift and Kotlin. The Swift and JavaScript versions give identical counts and end times on all 649 sets.</p>
 
 <div class="end"><p>Source: <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/Zepp/page/counter.js"><code>counter.js</code></a>, <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/Apple/Shared/Detector.swift"><code>Detector.swift</code></a>, <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/web/calibrate.js"><code>calibrate.js</code></a>, and the tests <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/Tests/trace.mjs"><code>trace.mjs</code></a> and <a href="https://github.com/ashishpapanai/RepWAVE/blob/main/Tests/setend.mjs"><code>setend.mjs</code></a>. If you have labelled wrist recordings, <a href="https://github.com/ashishpapanai/RepWAVE/issues">open an issue</a>.</p></div>
 </main>
@@ -121,32 +149,33 @@ let seed = 7; const noise = () => ((seed = (seed * 16807) % 2147483647) / 214748
 // 0: eight reps that slow down and weaken, then the weight is racked on another axis.
 function racked() {
   const reps = [], d = []; let t0 = 1.2
-  for (let i = 0; i < 8; i++) { const len = 1.7 + i * .09; reps.push([t0, len, .62 - i * .04]); t0 += len }
-  for (let i = 0; i < (t0 + 5.5) * HZ; i++) {
+  for (let i = 0; i < 8; i++) { const len = 1.7 + i * .09; reps.push([t0, len, .62 - i * .025]); t0 += len }
+  for (let i = 0; i < (t0 + 9) * HZ; i++) {
     const t = i / HZ, r = reps.find(([a, len]) => t >= a && t < a + len)
-    d.push([t, (t > t0 + .5 && t < t0 + 4.5 ? .5 * Math.sin((t - t0) * 4.2) : 0) + noise(), (r ? r[2] * Math.sin((t - r[0]) / r[1] * 2 * Math.PI) : 0) + noise(), noise()])
+    d.push([t, (t > t0 + .5 && t < t0 + 4.5 ? .32 * Math.sin((t - t0) * 4.2) : 0) + noise(), (r ? r[2] * Math.sin((t - r[0]) / r[1] * 2 * Math.PI) : 0) + noise(), noise()])
   }
   return {d, truth: 8}
 }
-// 1: ten reps of 2.4 s, each with a second, weaker peak.
+// 1: ten reps of 2.6 s, each with a second, weaker peak.
 function double() {
-  const d = [], n = 10, P = 2.4
-  for (let i = 0; i < (n * P + 6) * HZ; i++) {
+  const d = [], n = 10, P = 2.6
+  for (let i = 0; i < (n * P + 9) * HZ; i++) {
     const t = i / HZ, u = t - 1, p = u % P, g = (c, h, w) => h * Math.exp(-(((p - c) / w) ** 2))
-    d.push([t, noise(), (u > 0 && u < n * P ? g(.5, .6, .16) - g(.95, .35, .16) + g(1.45, .35, .16) - g(1.95, .25, .2) : 0) + noise(), noise()])
+    d.push([t, noise(), (u > 0 && u < n * P ? g(.5, .6, .16) - g(1.05, .35, .16) + g(1.7, .35, .16) - g(2.15, .25, .2) : 0) + noise(), noise()])
   }
   return {d, truth: n}
 }
 const signals = [racked(), double()]
 const $ = id => document.getElementById(id), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
-function run(th, cd = .75, k = 0) {
+function run(th, cd = 1, k = 0) {
   const c = new Counter(th, cd), end = new SetEnd(), marks = [], smooth = []; let kept = 0, stop = null
   for (const [t, x, y, z] of signals[k].d) {
     c.push(t, x, y, z); smooth.push(c.axes[1].smooth)
     if (stop) continue
     const why = end.check(t, c)
-    if (end.kept > kept) { kept = end.kept; marks.push(c.last) }
-    if (why) stop = {t, why}
+    if (c.reps > marks.length) marks.push(c.last)
+    kept = end.kept
+    if (why) { stop = {t, why} }
   }
   return {kept, marks, stop, smooth}
 }
@@ -163,8 +192,8 @@ function draw() {
   g.setLineDash([5, 5]); for (const [v, a] of [[th, 1], [.55 * th, .5]]) { g.globalAlpha = a; g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(W, Y(v)); g.strokeStyle = css('--label-2'); g.lineWidth = 1; g.stroke() }
   g.setLineDash([]); g.globalAlpha = 1; g.fillStyle = css('--label'); g.textAlign = 'center'; g.font = (r.marks.length > 12 ? '600 10px ' : '600 13px ') + css('--sans')
   r.marks.forEach((t, i) => { g.fillText(i + 1, X(t), 12); g.beginPath(); g.arc(X(t), 20, 2.5, 0, 7); g.fill() })
-  $('tv').textContent = th.toFixed(2); $('cv').textContent = cd.toFixed(2); $('n').textContent = r.kept; $('truth').textContent = truth
-  $('why').textContent = r.stop ? r.stop.why + ' at ' + r.stop.t.toFixed(1) + ' s' : 'set still open'
+  $('tv').textContent = th.toFixed(2); $('cv').textContent = cd.toFixed(2); $('n').textContent = r.marks.length; $('kept').textContent = r.kept; $('truth').textContent = truth
+  $('why').textContent = r.stop ? 'ended (' + r.stop.why + ') at ' + r.stop.t.toFixed(1) + ' s' : 'set still open'
 }
 for (const id of ['th', 'cd', 'sig']) $(id).oninput = draw
 addEventListener('resize', draw); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw); draw()

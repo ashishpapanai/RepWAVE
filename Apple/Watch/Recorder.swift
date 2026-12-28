@@ -58,7 +58,8 @@ final class Recorder: NSObject, ObservableObject {
             }
             let a = data.userAcceleration
             let g = data.rotationRate
-            self.detector.push(data.timestamp, a.x, a.y, a.z)
+            let down = data.gravity   // the counter works on motion with gravity in it
+            self.detector.push(data.timestamp, a.x + down.x, a.y + down.y, a.z + down.z)
             let ending = self.setEnd.check(data.timestamp, self.detector)
             if self.reps != self.setEnd.kept {
                 if self.setEnd.kept > self.reps { WKInterfaceDevice.current().play(.click) }

@@ -1,6 +1,9 @@
+// Counts reps from acceleration in g. Feed it motion that still contains gravity and set raw = true:
+// the way gravity swings as the forearm turns is the clearest rep signal there is. On 707 labelled
+// gym sets (Microsoft RecoFit) that counted far better than gravity-free motion.
+// Same rule in Apple/Shared/Detector.swift and Android/wear/.../Counter.kt.
 export class Counter {
   constructor(height, gap) {
-    this.height = height
     this.height = height
     this.gap = gap
     this.previous = this.last = -100
@@ -24,7 +27,7 @@ export class Counter {
         values[i] -= this.gravity[i]
       }
       a.smooth += (1-Math.pow(.8,dt*50))*(values[i]-a.smooth)
-      a.energy += (1-Math.pow(.98,dt*50))*(a.smooth*a.smooth-a.energy)
+      a.energy += (1-Math.pow(.993,dt*50))*(a.smooth*a.smooth-a.energy)   // about 3 s, so the main axis stays put
       if (a.smooth >= this.height && a.smooth > a.peak) {
         a.peak = a.smooth
         a.time = t
@@ -38,7 +41,7 @@ export class Counter {
         if (i===best && a.time-this.last >= this.gap) {
           this.reps++
           this.last = a.time
-          this.repAxis = i
+          this.repPeak = a.peak
         }
         a.peak = 0
       }
@@ -46,39 +49,49 @@ export class Counter {
   }
 }
 
-// Ends a set without a tap. Once reps are flowing it learns their rhythm, then calls the set done when
-// (a) no rep comes for 2.2 rep-times (2.5 to 8 s), or (b) the motion clearly changes: the arm moves
-// mostly along a different axis than the reps did for 1.5 rep-times (at least 1.5 s), e.g. racking
-// the weights or walking off. "Reps" counted during that different movement are dropped: `kept` is the
-// count to save. Before the first rep it waits, so you can get into position.
-// Same rule in Apple/Watch/Detector.swift and Android/wear/.../Counter.kt.
+// Ends a set without a tap, and decides which reps belong to it. The set is the steady run of similar
+// reps: at least 0.7 of the usual strength, with pauses up to 2.5 rep-times. It is over when nothing has
+// joined that run for 2.2 rep-times (6 to 8 s; always 8 s before the fourth rep), either because the arm
+// went still ("idle") or because it is doing something else, like racking the weight ("different").
+// `kept` counts live, and becomes the size of the run when the set ends, so stray movements before or
+// after the set are dropped. Before the first rep it waits, so you can get into position.
+// Same rule in Apple/Shared/Detector.swift and Android/wear/.../Counter.kt.
 export class SetEnd {
-  constructor() { this.times = []; this.axes = []; this.offSince = null; this.kept = 0; this.seen = 0 }
+  constructor() { this.times = []; this.peaks = []; this.kept = 0; this.seen = 0 }
   check(t, c) {
-    const n = this.times.length
-    const usual = n >= 3 ? mostCommon(this.axes) : null
+    const {times, peaks} = this
     if (c.reps > this.seen) {
       this.seen = c.reps
-      if (usual == null || c.repAxis === usual) { this.times.push(t); this.axes.push(c.repAxis); this.kept = this.times.length; this.offSince = null }
+      times.push(t); peaks.push(c.repPeak)
+      this.kept = times.length
+      this.run = steadyRun(times, peaks)
     }
-    const m = this.times.length
-    if (!m) return ''
-    const last = this.times[m - 1]
-    if (m === 1) return t - last >= 8 ? 'idle' : ''
-    const gaps = []
-    for (let i = Math.max(1, m - 5); i < m; i++) gaps.push(this.times[i] - this.times[i - 1])
-    gaps.sort((a, b) => a - b)
-    const beat = gaps[gaps.length >> 1]
-    if (t - last >= Math.min(8, Math.max(2.5, 2.2 * beat))) return 'idle'
-    const moving = c.energy > Math.pow(0.35 * c.height, 2)
-    if (usual != null && c.best !== usual && moving) {
-      if (this.offSince == null) this.offSince = t
-      if (t - this.offSince >= Math.max(1.5, 1.5 * beat)) return 'different'
-    } else this.offSince = null
-    return ''
+    if (!times.length) return ''
+    const {count, end, gap} = this.run
+    if (t - end < (times.length < 4 ? 8 : Math.min(8, Math.max(6, 2.2 * gap)))) return ''
+    this.kept = count
+    return end === times[times.length - 1] ? 'idle' : 'different'
   }
 }
-function mostCommon(list) {
-  const count = [0, 0, 0]; list.forEach(a => count[a]++)
-  return count.indexOf(Math.max(...count))
+const median = list => [...list].sort((a, b) => a - b)[list.length >> 1]
+// The longest stretch of similar reps without a long pause, plus neighbouring stretches of 3 or more.
+function steadyRun(times, peaks) {
+  const n = times.length, all = {count: n, end: times[n - 1], gap: 0}
+  if (n < 4) return all
+  const usual = median(peaks), strong = times.filter((_, i) => peaks[i] >= 0.7 * usual)
+  if (strong.length < 3) return all
+  const gap = median(strong.slice(1).map((t, i) => t - strong[i])), runs = [[strong[0]]]
+  for (let i = 1; i < strong.length; i++) {
+    if (strong[i] - strong[i - 1] > 2.5 * gap) runs.push([])
+    runs[runs.length - 1].push(strong[i])
+  }
+  let from = 0
+  runs.forEach((r, i) => { if (r.length > runs[from].length) from = i })
+  let to = from
+  while (from > 0 && runs[from - 1].length >= 3) from--
+  while (to < runs.length - 1 && runs[to + 1].length >= 3) to++
+  let count = 0
+  for (let i = from; i <= to; i++) count += runs[i].length
+  if (count < 4) return {...all, gap}
+  return {count, end: runs[to][runs[to].length - 1], gap}
 }

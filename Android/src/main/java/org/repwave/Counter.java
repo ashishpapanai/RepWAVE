@@ -15,7 +15,7 @@ public final class Counter {
             if(dt>.25) smooth[i]=energy[i]=peak[i]=0;
             double v=i==0?x:i==1?y:z;
             smooth[i]+=.2*(v-smooth[i]);
-            energy[i]=.98*energy[i]+.02*smooth[i]*smooth[i];
+            energy[i]=.993*energy[i]+.007*smooth[i]*smooth[i];
             if(smooth[i]>=height && smooth[i]>peak[i]){peak[i]=smooth[i];at[i]=t;}
             if(energy[i]>energy[axis])axis=i;
         }

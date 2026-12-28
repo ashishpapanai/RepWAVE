@@ -1,7 +1,7 @@
 import org.repwave.Counter;
 public class Trace {
     public static void main(String[] args) {
-        double[][] presets={{.2,.75},{.25,.85},{.2,.85},{.15,1.05},{.25,.9}};
+        double[][] presets={{.2,1},{.12,1.15},{.2,1},{.18,1.3},{.2,1.1}};
         for(double[] preset:presets) for(int axis=0;axis<3;axis++) {
             Counter c=new Counter(preset[0],preset[1]);
             for(int i=0;i<=800;i++){

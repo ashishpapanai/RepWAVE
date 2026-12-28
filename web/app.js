@@ -34,6 +34,8 @@ const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(v
 let sets = read('repwave', [])
 if (!Array.isArray(sets)) sets = []
 const prefs = Object.assign({gear: ['body only', 'dumbbell'], current: null, queue: [], mode: 'sensor'}, read('repwave.web', {}))
+// Personal counter tuning from before the counter used gravity doesn't fit the new signal: learn again.
+if (prefs.calibVersion !== 2) { prefs.calib = {}; prefs.calibVersion = 2 }
 const savePrefs = () => write('repwave.web', prefs)
 const saveSets = () => { if (!write('repwave', sets)) toast('Storage unavailable. Export CSV before leaving.') }
 
@@ -518,7 +520,7 @@ function setCurrent(r) {
   $('tCue').textContent = current.cue || ''
   $('tDemo').replaceChildren(...[demo(current, true)].filter(Boolean))
   const tuned = prefs.calib?.[current.name]
-  th.value = tuned?.th ?? current.threshold ?? 0.25; cd.value = tuned?.cd ?? current.cooldown ?? 0.9
+  th.value = tuned?.th ?? current.threshold ?? 0.2; cd.value = tuned?.cd ?? current.cooldown ?? 1.1
   try { renderCalib() } catch {}   // not ready yet during startup
   syncSliders()
   $('strapTip').textContent = (TIPS[current.profile] || TIPS.mixed) + ' A phone lying on the bench or loose in a pocket can\'t count reps.'
@@ -632,9 +634,10 @@ function pulse() { const n = $('gauge'); ring(); n.classList.remove('pulse'); vo
 
 function onMotion(e) {
   if (!running || mode !== 'sensor') return
-  const lin = e.acceleration
-  const useRaw = !(lin && lin.x != null)
-  const a = useRaw ? e.accelerationIncludingGravity : lin
+  // The counter works on motion with gravity in it. Without that, gravity-free motion is a weaker fallback.
+  const full = e.accelerationIncludingGravity
+  const useRaw = !!(full && full.x != null)
+  const a = useRaw ? full : e.acceleration
   if (!a || a.x == null) return
   if (!gotMotion) { gotMotion = true; rawMode = useRaw; counter.raw = useRaw }
   if (!armed) return
@@ -643,7 +646,11 @@ function onMotion(e) {
   counter.push(t, a.x / G, a.y / G, a.z / G)
   // Hands-free end: the reps stopped, or the arm is doing something else now (same rule as the watches).
   const why = setEnd.check(t, counter)
-  if (why) { $('tStatus').textContent = why === 'different' ? 'Movement changed, set done' : 'Set done'; counter.reps = setEnd.kept; return end() }
+  if (why) { $('tStatus').textContent = why === 'different' ? 'Movement changed, set done' : 'Set done'; counter.reps = setEnd.kept; $('tCount').textContent = setEnd.kept
+    // Personal tuning learns from the set itself, not from what the arm did afterwards.
+    while (rec.length && rec[rec.length - 4] > setEnd.run.end + 1) rec.length -= 4
+    return end()
+  }
   if (rec.length < 6000 * 4) rec.push(t, a.x / G, a.y / G, a.z / G)
   const axes = counter.axes
   let best = 0
@@ -1231,7 +1238,7 @@ $('importCsv').onchange = async e => {
 
 // ---------- boot ----------
 const myPlan = initPlan({$, el, toast, rows, startRoutine, train: () => go('train')})
-if (current) setCurrent(current); else { th.value = 0.25; cd.value = 0.9; syncSliders(); setMode(mode) }
+if (current) setCurrent(current); else { th.value = 0.2; cd.value = 1.1; syncSliders(); setMode(mode) }
 renderQueue()
 
 // ---------- coach modes ----------
@@ -1416,11 +1423,11 @@ renderSuggest()
 // ---------- personal counter tuning ----------
 const calibration = makeCalibration(localStorage)
 prefs.calib ||= {}
-const defaultsFor = r => ({th: r.threshold ?? 0.25, cd: r.cooldown ?? 0.9})
+const defaultsFor = r => ({th: r.threshold ?? 0.2, cd: r.cooldown ?? 1.1})
 function learnCounter(truth) {
   const r = lastRec; lastRec = null
   if (!r || r.name !== current?.name || !calibration.add(r.name, r.samples, truth, r.raw)) return
-  const f = fitCounter(calibration.recordings(r.name), defaultsFor(lookup(r.name) || current))
+  const f = fitCounter(calibration.recordings(r.name).filter(x => x.raw === r.raw), defaultsFor(lookup(r.name) || current))
   if (!f) return
   const was = prefs.calib[r.name]
   prefs.calib[r.name] = {th: f.th, cd: f.cd, sets: f.sets}
