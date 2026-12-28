@@ -48,6 +48,7 @@ enum Vault {
     }
 
     static func remove(_ provider: Provider) throws {
+        AIConsent.withdraw(provider)
         let status = SecItemDelete(query(provider) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Problem("Could not remove the key.") }
     }
@@ -123,6 +124,7 @@ enum Assistant {
         if provider == .qwen { return try await Qwen.generate(prompt) }
         let key = try Vault.read(provider)
         guard !key.isEmpty else { throw Problem("Save an API key first.") }
+        try await AIConsent.ask(provider)
         let claude = provider == .claude
         let endpoint = claude ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/chat/completions"
         var request = URLRequest(url: URL(string: endpoint)!)

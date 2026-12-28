@@ -21,9 +21,12 @@ targets:
       - path: ../web/img
         type: folder
         buildPhase: resources
+      - path: llama-LICENSE.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_PREFIX)
+        TARGETED_DEVICE_FAMILY: "1"
         SWIFT_OBJC_BRIDGING_HEADER: Phone/Inference.h
         CLANG_CXX_LANGUAGE_STANDARD: c++17
         INFOPLIST_KEY_CFBundleDisplayName: RepWave
@@ -31,10 +34,14 @@ targets:
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: RepWave saves your workout picture to Photos when you ask it to.
         INFOPLIST_KEY_NSMotionUsageDescription: With your phone strapped to your arm, RepWave counts reps from its motion. Nothing leaves your iPhone.
-        INFOPLIST_KEY_NSHealthShareUsageDescription: RepWave reads HRV, resting heart rate, sleep and workouts to tune your recovery and readiness. It stays on your iPhone.
+        INFOPLIST_KEY_NSHealthShareUsageDescription: RepWave reads HRV, resting heart rate, sleep, workouts, active calories and body weight for your recovery, readiness, suggested weights and calories. It stays on your iPhone.
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: RepWave on your Apple Watch saves your strength workouts to Apple Health.
     info:
       path: Phone/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         RepWaveAppPrefix: $(APP_PREFIX)
     entitlements:
       path: Phone/Phone.entitlements
@@ -60,12 +67,15 @@ targets:
     info:
       path: Watch/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         RepWaveAppPrefix: $(APP_PREFIX)
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(APP_PREFIX)
         WKBackgroundModes: [workout-processing]
-        NSHealthShareUsageDescription: RepWave uses HealthKit for live strength training sessions.
-        NSHealthUpdateUsageDescription: RepWave requests workout access to run a session during your sets.
+        NSHealthShareUsageDescription: RepWave shows your heart rate and active calories during your strength workout.
+        NSHealthUpdateUsageDescription: RepWave saves your strength workouts and their active calories to Apple Health.
         NSMotionUsageDescription: Wrist acceleration and rotation are used to count and review repetitions.
     entitlements:
       path: Watch/Watch.entitlements

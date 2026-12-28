@@ -32,6 +32,8 @@ targets:
       path: Widget/Info-iOS.plist
       properties:
         RepWaveAppPrefix: $(APP_PREFIX)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
@@ -53,6 +55,8 @@ targets:
       path: Widget/Info-watchOS.plist
       properties:
         RepWaveAppPrefix: $(APP_PREFIX)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

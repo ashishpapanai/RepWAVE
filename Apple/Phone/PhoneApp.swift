@@ -230,10 +230,13 @@ struct History: View {
             if library.entries.isEmpty {
                 Text("Save a set on your watch to see it here.").foregroundStyle(.secondary)
             }
-            let workouts = WorkoutSession.group(library.entries), waiting = workouts.filter(\.waitsForStrava)
+            let workouts = WorkoutSession.group(library.entries)
+            #if !APPSTORE
+            let waiting = workouts.filter(\.waitsForStrava)
             if !waiting.isEmpty {
                 Button { postingAll = true } label: { Label("Post all to Strava (\(waiting.count))", systemImage: "arrow.up.circle") }
             }
+            #endif
             ForEach(workouts) { w in
                 NavigationLink { SessionDetail(day: w.day) } label: { SessionRow(w: w) }
             }
@@ -275,9 +278,12 @@ struct History: View {
             Section {
                 if let exportURL { ShareLink("Export all sets (CSV)", item: exportURL) }
             } footer: { Text(library.status) }
+            Section { NavigationLink("Privacy and licences") { AboutScreen() } }
         }
         .navigationTitle("Log")
+        #if !APPSTORE
         .sheet(isPresented: $postingAll) { StravaAllSheet(workouts: WorkoutSession.group(library.entries).filter(\.waitsForStrava)).interactiveDismissDisabled() }
+        #endif
         .fileExporter(isPresented: $backingUp, document: Backup(entries: library.entries, exercises: library.exercises),
                       contentType: .json, defaultFilename: "RepWave backup \(Date.now.formatted(.iso8601.year().month().day()))") { r in
             note = (try? r.get()) != nil ? "Backup saved." : "Backup wasn't saved."
@@ -392,17 +398,29 @@ struct SessionDetail: View {
                         } label: { Label(saved ? "Saved to Photos" : "Save to Photos", systemImage: saved ? "checkmark.circle.fill" : "square.and.arrow.down") }
                     }
                     ShareLink(item: w.summary) { Label("Share text", systemImage: "text.alignleft") }
+                    #if APPSTORE
+                    Button { strava = true } label: { Label("Export for other apps", systemImage: "arrow.up.circle") }
+                    #else
                     Button { strava = true } label: { Label("Post to Strava", systemImage: "arrow.up.circle") }
                     if let file = w.fitFile() {
                         ShareLink(item: file) { Label("Workout file (.fit)", systemImage: "square.and.arrow.up") }
                     }
+                    #endif
                 } header: { Text("Share") } footer: {
+                    #if APPSTORE
+                    Text("Export a workout file with your exercises, sets and weights, which fitness services such as Strava can import.")
+                    #else
                     Text("Post to Strava uses Strava's own website: sign in there once and RepWave fills in the title, exercises and picture. RepWave never sees your password.")
+                    #endif
                 }
             }
             .navigationTitle(w.start.formatted(.dateTime.weekday(.abbreviated).day().month()))
             .sheet(isPresented: $sharing) { if let image { ActivitySheet(items: [image]).presentationDetents([.medium, .large]) } }
+            #if APPSTORE
+            .sheet(isPresented: $strava) { ExportSheet(w: w, image: w.card(height: 506)) }
+            #else
             .sheet(isPresented: $strava) { StravaSheet(w: w, image: w.card(height: 506)).interactiveDismissDisabled() }
+            #endif
             .task(id: w.sets.count) {
                 image = w.card()
             }

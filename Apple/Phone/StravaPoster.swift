@@ -1,3 +1,4 @@
+#if !APPSTORE   // The App Store build shares the workout file instead (see ExportSheet).
 import Foundation
 import WebKit
 
@@ -346,3 +347,4 @@ final class StravaPoster: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         return nil
     }
 }
+#endif

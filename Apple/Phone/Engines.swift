@@ -181,6 +181,7 @@ enum Cloud {
     static func ask(_ provider: Provider, model: String, system: String, user: String, schema: [String: Any]) async throws -> String {
         let key = try Vault.read(provider)
         guard !key.isEmpty else { throw Problem("Save an API key for \(provider.rawValue) first.") }
+        try await AIConsent.ask(provider)
         let claude = provider == .claude
         var request = URLRequest(url: URL(string: claude ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/chat/completions")!)
         request.httpMethod = "POST"

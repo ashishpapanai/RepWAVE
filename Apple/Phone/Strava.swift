@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import HealthKit
 
+#if !APPSTORE
 /// Check the post, tap once, done. Strava's website does the work behind this screen (see StravaPoster);
 /// it is only shown for signing in or if something has to be finished by hand.
 struct StravaSheet: View {
@@ -260,6 +261,8 @@ private struct WebPage: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { web }
     func updateUIView(_ view: WKWebView, context: Context) {}
 }
+
+#endif
 
 /// Active calories the watch saved with the workout; otherwise a rough figure from body weight and time.
 struct WorkoutCalories {
