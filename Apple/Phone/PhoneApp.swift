@@ -228,7 +228,7 @@ struct History: View {
     var body: some View {
         List {
             if library.entries.isEmpty {
-                Text("Save a set on your watch to see it here.").foregroundStyle(.secondary)
+                Text("Save a set on your watch or iPhone to see it here.").foregroundStyle(.secondary)
             }
             let workouts = WorkoutSession.group(library.entries)
             #if !APPSTORE
@@ -412,6 +412,16 @@ struct SessionDetail: View {
                     #else
                     Text("Post to Strava uses Strava's own website: sign in there once and RepWave fills in the title, exercises and picture. RepWave never sees your password.")
                     #endif
+                }
+                let recorded = w.exercises.flatMap(\.sets).filter { library.motionFile($0) != nil }
+                if !recorded.isEmpty {
+                    Section {
+                        NavigationLink { MotionShareScreen(sets: recorded) } label: {
+                            Label("Share motion of a set", systemImage: "waveform.path")
+                        }
+                    } header: { Text("Help improve the rep counter") } footer: {
+                        Text("Send the motion of a set, with its count, to help test the counter.")
+                    }
                 }
             }
             .navigationTitle(w.start.formatted(.dateTime.weekday(.abbreviated).day().month()))

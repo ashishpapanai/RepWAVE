@@ -22,6 +22,8 @@ struct Entry: Codable, Identifiable {
     var hr_max: Double? = nil
     /// A lighter set before the working sets: kept out of volume, bests and recovery.
     var warmup: Bool? = nil
+    /// "iPhone" when the strapped-on phone counted the set; nil for the watch and manual sets.
+    var recorder: String? = nil
 
     var csv: String {
         var label = exercise.replacingOccurrences(of: "\"", with: "\"\"")
@@ -110,8 +112,20 @@ final class Library: NSObject, ObservableObject, WCSessionDelegate {
     }
     #endif
 
+    /// The set's motion recording, if it has one and it has arrived here.
+    func motionFile(_ entry: Entry) -> URL? {
+        let url = folder.appendingPathComponent("motion-\(entry.id).csv")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func storeMotion(_ csv: String, for entry: Entry) {
+        do { try csv.write(to: folder.appendingPathComponent("motion-\(entry.id).csv"), atomically: true, encoding: .utf8) }
+        catch { status = error.localizedDescription }
+    }
+
     func delete(_ entry: Entry) {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("set-\(entry.id).json"))
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("motion-\(entry.id).csv"))
         entries.removeAll { $0.id == entry.id }
         WidgetData.save(entries: entries)
     }

@@ -98,7 +98,7 @@ struct HomeScreen: View {
                     }
                 }
             } else {
-                Text("Your strength coach that counts reps on your Apple Watch, plans sessions from 585 exercises and keeps everything on your devices.")
+                Text("Your strength coach that counts reps with your Apple Watch or strapped-on iPhone, plans sessions from 585 exercises and keeps everything on your devices.")
                     .font(.callout).opacity(0.95)
             }
             HStack {

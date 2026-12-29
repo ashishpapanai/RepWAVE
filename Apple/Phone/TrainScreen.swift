@@ -18,6 +18,8 @@ enum CountMode: String, CaseIterable, Identifiable {
     @Published var countdown = 3
     @Published var ended: SetEnd.Reason?
     private(set) var started = Date()
+    /// Motion of the current set, same columns as the watch (see MotionFile.header).
+    private(set) var samples = ""
     private let motion = CMMotionManager()
     private var detector = Detector()
     private var setEnd = SetEnd()
@@ -27,7 +29,7 @@ enum CountMode: String, CaseIterable, Identifiable {
 
     func begin(threshold: Double, cooldown: Double) {
         stop()
-        reps = 0; ended = nil; phase = .countdown; countdown = 3
+        reps = 0; ended = nil; samples = ""; phase = .countdown; countdown = 3
         UIApplication.shared.isIdleTimerDisabled = true
         task = Task {
             // Time to strap the phone on.
@@ -43,8 +45,9 @@ enum CountMode: String, CaseIterable, Identifiable {
             motion.deviceMotionUpdateInterval = 0.02
             motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
                 guard let self, let data, self.phase == .counting else { return }
-                let a = data.userAcceleration, down = data.gravity   // the counter works on motion with gravity in it
+                let a = data.userAcceleration, g = data.rotationRate, down = data.gravity   // the counter works on motion with gravity in it
                 self.detector.push(data.timestamp, a.x + down.x, a.y + down.y, a.z + down.z)
+                self.samples += "\(data.timestamp),\(a.x),\(a.y),\(a.z),\(g.x),\(g.y),\(g.z),\(down.x),\(down.y),\(down.z)\n"
                 let why = self.setEnd.check(data.timestamp, self.detector)
                 if self.setEnd.kept > self.reps { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
                 self.reps = self.setEnd.kept
@@ -76,6 +79,8 @@ struct TrainScreen: View {
     @State private var queue: SessionQueue?
     @State private var single: Exercise?
     @State private var reviewing = false
+    /// Motion of the set being checked; empty for a manual set.
+    @State private var recording = ""
     @State private var reps = 0
     @State private var kg = 0.0
     @State private var rpe = 8.0
@@ -140,7 +145,7 @@ struct TrainScreen: View {
         .onChange(of: counter.ended) { _, why in
             guard let why else { return }
             message = why == .different ? "Movement changed, set done." : "Set done."
-            openReview(reps: counter.reps, auto: counter.reps > 0)
+            openReview(reps: counter.reps, auto: counter.reps > 0, motion: counter.samples)
         }
         .task(id: autoSave > 0) { await tickAutoSave() }
         .task(id: rest == nil) { await tickRest() }
@@ -246,8 +251,9 @@ struct TrainScreen: View {
 
     private var lastKg: Double { library.entries.first { $0.exercise == name && $0.warmup != true }?.weight_kg ?? 0 }
 
-    private func openReview(reps r: Int, auto: Bool) {
+    private func openReview(reps r: Int, auto: Bool, motion: String = "") {
         reps = r
+        recording = motion
         if let last = library.entries.first(where: { $0.exercise == name && $0.warmup != true }) { rpe = last.rpe }
         reviewing = true
         autoSave = auto ? 5 : 0
@@ -267,8 +273,10 @@ struct TrainScreen: View {
         guard reps > 0 else { return }
         var e = Entry(timestamp: setStart, exercise: name, reps: reps, weight_kg: kg, rpe: rpe)
         if queue?.warming == true { e.warmup = true }
+        if !recording.isEmpty { e.recorder = "iPhone" }
         let best = Progress.newBest(library.entries, e)
         do { try library.store(e) } catch { message = error.localizedDescription; return }
+        if !recording.isEmpty { library.storeMotion(MotionFile.header + recording, for: e); recording = "" }
         reviewing = false
         if let best { message = "🏆 New best · \(best)"; UINotificationFeedbackGenerator().notificationOccurred(.success) }
         else { message = "Saved \(reps) reps" }
