@@ -67,7 +67,7 @@ for t in Tests/*.mjs; do node $t; done # tests
 bash Apple/install.sh                  # iPhone + Apple Watch (Mac, Xcode, XcodeGen)
 ```
 
-Contributions are welcome: see [Contributing](https://github.com/ashishpapanai/RepWAVE/wiki/Contributing). You can show an optional, dismissible support link by setting `supportUrl` in `web/config.js`.
+Contributions are welcome: see [Contributing](CONTRIBUTING.md). You can show an optional, dismissible support link by setting `supportUrl` in `web/config.js`.
 
 Rep counts and readiness are estimates for general fitness, not medical advice.
 

@@ -1,0 +1,36 @@
+name: Checks
+
+# The same checks as the commit hook, because hooks are optional and can be skipped.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Check the change
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node .githooks/check.mjs --base "$BASE"
+
+  swift:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Rep counter and motion file tests
+        working-directory: Apple
+        run: |
+          xcrun swiftc Shared/Detector.swift Tests/main.swift -o "$RUNNER_TEMP/counter" && "$RUNNER_TEMP/counter"
+          xcrun swiftc Phone/MotionFile.swift Tests/motion/main.swift -o "$RUNNER_TEMP/motion" && "$RUNNER_TEMP/motion"

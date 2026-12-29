@@ -1,0 +1,4 @@
+#!/bin/sh
+# Turn on once per clone: git config core.hooksPath .githooks
+command -v node >/dev/null || { echo "RepWave's commit checks need Node.js 22 or later: https://nodejs.org"; exit 1; }
+exec node .githooks/check.mjs
