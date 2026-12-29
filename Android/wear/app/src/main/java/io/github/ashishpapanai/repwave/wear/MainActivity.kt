@@ -34,14 +34,18 @@ import androidx.wear.compose.material.*
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.time.Instant
 import java.util.UUID
+import kotlin.concurrent.thread
 
 private val Pink = Color(0xFFFF375F)
 private val Green = Color(0xFF30D158)
 private val Orange = Color(0xFFFF9F0A)
 private val Sunset = Brush.horizontalGradient(listOf(Color(0xFFFF7A18), Color(0xFFFF2D55), Color(0xFF5B21E6)))
 private val DEFAULTS = listOf("Dumbbell Bicep Curl", "Dumbbell Bench Press", "Side Lateral Raise", "Dumbbell Shoulder Press", "Goblet Squat", "One-Arm Dumbbell Row")
+
+private val MOTION = listOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE)
 
 enum class Phase { Ready, Countdown, Recording, Review, Rest }
 
@@ -56,13 +60,16 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private val reps = mutableIntStateOf(0)
     private val bpm = mutableStateOf<Int?>(null)
     private val beats = mutableListOf<Int>()
+    /** Motion of the current set, one line per sample. Saved with the confirmed count, only on the watch, to test the counter. */
+    private val motion = StringBuilder()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sensors = getSystemService(SENSOR_SERVICE) as SensorManager
         if (checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.BODY_SENSORS), 1)
-        setContent { MaterialTheme { App() } }
+        val gyroscope = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
+        setContent { MaterialTheme { if (gyroscope) App() else Unsupported() } }
     }
 
     override fun onResume() {
@@ -77,17 +84,40 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         presets.optJSONArray(exercise)?.let { it.getDouble(0) to it.getDouble(1) } ?: (0.2 to 1.1)
 
     private fun startCounting(threshold: Double, cooldown: Double) {
-        counter = Counter(threshold, cooldown); setEnd = SetEnd(); ended.value = null; reps.intValue = 0; beats.clear(); t0 = 0L
-        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        counter = Counter(threshold, cooldown); setEnd = SetEnd(); ended.value = null; reps.intValue = 0; beats.clear(); t0 = 0L; motion.setLength(0)
+        for (type in MOTION) sensors.getDefaultSensor(type)?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
     private fun stopCounting() {
-        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sensors.unregisterListener(this, it) }
+        for (type in MOTION) sensors.getDefaultSensor(type)?.let { sensors.unregisterListener(this, it) }
         counter = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    private fun record(sensor: String, e: SensorEvent) {
+        if (counter != null && motion.length < 8_000_000)
+            motion.append(sensor).append(',').append(e.timestamp).append(',').append(e.values[0]).append(',').append(e.values[1]).append(',').append(e.values[2]).append('\n')
+    }
+    /** Keeps the newest 100 sets, in the cache folder because Android never backs that up to the cloud.
+     *  Copy them with: adb pull /sdcard/Android/data/<app id>/cache/motion */
+    private fun saveMotion(id: String, exercise: String, reps: Int) {
+        if (motion.isEmpty()) return
+        val text = "# $exercise, $reps reps\nsensor,time_ns,x,y,z\n$motion"; motion.setLength(0)
+        val folder = File(externalCacheDir ?: return, "motion")
+        thread {
+            runCatching {
+                folder.mkdirs()
+                File(folder, "$id.csv").writeText(text)
+                folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(100)?.forEach { it.delete() }
+            }
+        }
+    }
+
     override fun onSensorChanged(e: SensorEvent) {
+        when (e.sensor.type) {
+            Sensor.TYPE_ACCELEROMETER -> record("acc", e)   // m/s², with gravity
+            Sensor.TYPE_GYROSCOPE -> record("gyro", e)      // rad/s
+        }
         when (e.sensor.type) {
             Sensor.TYPE_HEART_RATE -> if (e.values[0] > 0) { bpm.value = e.values[0].toInt(); if (counter != null) beats += e.values[0].toInt() }
             Sensor.TYPE_ACCELEROMETER -> counter?.let { c ->
@@ -118,7 +148,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     private fun saveSet(exercise: String, reps: Int, kg: Double, rpe: Double, started: Instant) {
-        val set = JSONObject().put("id", UUID.randomUUID().toString()).put("timestamp", started.toString())
+        val id = UUID.randomUUID().toString()
+        saveMotion(id, exercise, reps)
+        val set = JSONObject().put("id", id).put("timestamp", started.toString())
             .put("exercise", exercise).put("reps", reps).put("weight_kg", kg).put("rpe", rpe)
         if (beats.isNotEmpty()) set.put("hr_avg", beats.average().toInt()).put("hr_max", beats.max())
         val prefs = getSharedPreferences("repwave", Context.MODE_PRIVATE)
@@ -131,6 +163,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         val all = JSONArray(getSharedPreferences("repwave", Context.MODE_PRIVATE).getString("sets", "[]"))
         for (i in all.length() - 1 downTo 0) { val s = all.getJSONObject(i); if (s.getString("exercise") == exercise) return s.optDouble("weight_kg") to s.optDouble("rpe", 8.0) }
         return null
+    }
+
+    @Composable
+    private fun Unsupported() {
+        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+            Text("RepWave needs a watch with a gyroscope.", textAlign = TextAlign.Center)
+        }
     }
 
     @Composable
@@ -194,7 +233,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         Button(onClick = { threshold = (threshold - 0.05).coerceAtLeast(0.05) }, colors = ButtonDefaults.secondaryButtonColors()) { Text("−") }
                         Button(onClick = { threshold = (threshold + 0.05).coerceAtMost(1.0) }, colors = ButtonDefaults.secondaryButtonColors()) { Text("+") } } }
                     item { Chip(onClick = { begin() }, label = { Text("Start set", fontWeight = FontWeight.Bold) }, colors = ChipDefaults.primaryChipColors(backgroundColor = Green, contentColor = Color.Black), modifier = Modifier.fillMaxWidth()) }
-                    item { Chip(onClick = { reps.intValue = 0; started = Instant.now(); phase = Phase.Review }, label = { Text("Log manually") }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
+                    item { Chip(onClick = { motion.setLength(0); reps.intValue = 0; started = Instant.now(); phase = Phase.Review }, label = { Text("Log manually") }, colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth()) }
                     item { CompactChip(onClick = back, label = { Text("Back") }) }
                 }
                 Phase.Countdown -> item { Text("$count", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Pink) }
