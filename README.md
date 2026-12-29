@@ -36,6 +36,7 @@
 | Android | [repwave.apk](https://github.com/ashishpapanai/RepWAVE/releases/download/android/repwave.apk) |
 | Wear OS | [repwave-wear.apk](https://github.com/ashishpapanai/RepWAVE/releases/download/android/repwave-wear.apk) ([install guide](https://github.com/ashishpapanai/RepWAVE/wiki/Android-and-Wear-OS)) |
 | iPhone + Apple Watch | [Join the free beta](https://testflight.apple.com/join/5JxVjXsz) in TestFlight (opens once Apple approves the first version), or [build it yourself](https://github.com/ashishpapanai/RepWAVE/wiki/Apple-Watch-and-iPhone). |
+| iPhone, with direct Strava posting | [repwave.ipa](https://github.com/ashishpapanai/RepWAVE/releases/download/ios/repwave.ipa) ([how to install](https://github.com/ashishpapanai/RepWAVE/releases/tag/ios)). Needs a computer and signing again every 7 days. No Apple Watch app. |
 | Amazfit | [Developer build](https://github.com/ashishpapanai/RepWAVE/wiki/Amazfit-Zepp-OS) |
 
 ## Price
