@@ -30,3 +30,5 @@ th,td{white-space:normal;text-align:left;vertical-align:top;padding:11px 14px 11
 .stack tr{padding:14px 0;border-bottom:.5px solid var(--separator)}.stack td{padding:0 0 4px;border:0}.stack td:first-child{font-weight:600}.stack td:last-child{color:var(--label-2)}}
 pre{margin:0 0 18px;padding:16px 18px;background:var(--card);border-radius:14px;overflow-x:auto;font:13.5px/1.6 var(--mono);letter-spacing:0}
 code{font-family:var(--mono);font-size:.88em}pre code{font-size:inherit}
+.math{margin:0 0 18px;padding:16px 18px;background:var(--card);border-radius:14px;overflow-x:auto}.math math{font-size:1.08em}
+.math mtd{text-align:left}.math mtable[columnalign^=right] mtd:nth-child(odd){text-align:right}

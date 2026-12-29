@@ -57,7 +57,7 @@ trailer     CRC-16 of all before it (reflected poly 0xA001)</code></pre>
 <li>the shortest catalogue name containing every word you typed</li>
 <li>the entry with the best word overlap, where the movement word must match:</li>
 </ol>
-<pre><code>score = shared + sharedMoves - 0.3 · (words in candidate - shared)</code></pre>
+<div class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>score</mtext><mo>=</mo><mtext>shared</mtext><mo>+</mo><mtext>sharedMoves</mtext><mo>−</mo><mn>0.3</mn><mtext> </mtext><mo stretchy="false">(</mo><mtext>words in candidate</mtext><mo>−</mo><mtext>shared</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\text{score} = \text{shared} + \text{sharedMoves} - 0.3\,(\text{words in candidate} - \text{shared})</annotation></semantics></math></span></div>
 
 <p>Words are normalised first ("flyes" to "fly", "RDL" to "romanian deadlift"). Requiring a shared movement word stops "cable something" from matching any cable exercise. The list is fixed, so some exercises still land on the closest relative rather than an exact match.</p>
 

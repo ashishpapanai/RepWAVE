@@ -24,9 +24,8 @@
 <p>Given a few seconds of wrist or forearm motion, output an exercise from a catalogue of 585, or "don't know". Classifying 585 classes directly is hopeless, because many are the same movement to a wrist. A dumbbell curl and a barbell curl differ in what you hold, not in how the forearm moves. So the model predicts a movement <em>family</em>, and context picks the exercise.</p>
 
 <h2>The session as a prior</h2>
-<pre><code>P(e | x, context) ∝ P(x | family(e)) · P(e | context)
-
-context = today's plan, what you've already done, your history</code></pre>
+<div class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>P</mi><mo stretchy="false">(</mo><mi>e</mi><mo>∣</mo><mi>x</mi><mo separator="true">,</mo><mtext>context</mtext><mo stretchy="false">)</mo><mo>∝</mo><mi>P</mi><mo fence="true" stretchy="true" minsize="1.2em" maxsize="1.2em">(</mo><mi>x</mi><mo>∣</mo><mtext>family</mtext><mo stretchy="false">(</mo><mi>e</mi><mo stretchy="false">)</mo><mo fence="true" stretchy="true" minsize="1.2em" maxsize="1.2em">)</mo><mtext> </mtext><mi>P</mi><mo stretchy="false">(</mo><mi>e</mi><mo>∣</mo><mtext>context</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">P(e \mid x, \text{context}) \propto P\bigl(x \mid \text{family}(e)\bigr)\, P(e \mid \text{context})</annotation></semantics></math></span></div>
+<p>The context is today's plan, what you've already done and your history.</p>
 
 <p>If the plan has a bench press, a row and a curl left, the prior puts nearly all its mass on three well-separated families. The published numbers point the same way. <a href="https://www.microsoft.com/en-us/research/publication/recofit-using-wearable-sensor-find-recognize-count-repetitive-exercises/">RecoFit</a> (Morris et al., CHI 2014) reports 99%, 98% and 96% accuracy for circuits of 4, 7 and 13 exercises. Fewer candidates, fewer errors.</p>
 <p>The prior must never reach zero for exercises outside the plan, or the app could not notice that you swapped one.</p>
@@ -52,9 +51,7 @@ dense   8 families             264
 
 <h2>Rejection</h2>
 <p>A wrong exercise corrupts your history, your weights and your recovery estimate, while asking costs one tap. So the policy is asymmetric:</p>
-<pre><code>p(top) &gt;= τ_high    select it, one tap to undo
-p(top) &gt;= τ_low     show the top three
-otherwise           ask, as today</code></pre>
+<div class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mtext>action</mtext><mo>=</mo><mrow><mo fence="true">{</mo><mtable rowspacing="0.36em" columnalign="left left" columnspacing="1em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mtext>select it, one tap to undo</mtext></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><msub><mi>p</mi><mtext>top</mtext></msub><mo>≥</mo><msub><mi>τ</mi><mtext>high</mtext></msub></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mtext>show the top three</mtext></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mrow><msub><mi>τ</mi><mtext>low</mtext></msub><mo>≤</mo><msub><mi>p</mi><mtext>top</mtext></msub><mo>&lt;</mo><msub><mi>τ</mi><mtext>high</mtext></msub></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="false"><mtext>ask, as today</mtext></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="false"><mtext>otherwise</mtext></mstyle></mtd></mtr></mtable></mrow></mrow><annotation encoding="application/x-tex">\text{action} = \begin{cases} \text{select it, one tap to undo} &amp; p_{\text{top}} \ge \tau_{\text{high}} \\ \text{show the top three} &amp; \tau_{\text{low}} \le p_{\text{top}} &lt; \tau_{\text{high}} \\ \text{ask, as today} &amp; \text{otherwise} \end{cases}</annotation></semantics></math></span></div>
 
 <p>Thresholds only mean something if the probabilities are calibrated, so temperature scaling on held-out people is part of the design.</p>
 

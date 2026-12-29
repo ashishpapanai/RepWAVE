@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Matching RecoFit without a neural network</title>
+<meta name="description" content="We rebuilt Microsoft's RecoFit rep counter from its paper, improved it with small decision trees, and tested it on people and a watch it had never seen.">
+<meta name="theme-color" content="#FF2D55">
+<meta property="og:title" content="Matching RecoFit without a neural network">
+<meta property="og:description" content="We rebuilt Microsoft's RecoFit rep counter from its paper, improved it with small decision trees, and tested it on people and a watch it had never seen.">
+<meta property="og:image" content="https://ashishpapanai.github.io/RepWAVE/web/icon-512.png">
+<link rel="icon" href="../web/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../web/theme.css">
+<link rel="stylesheet" href="blog.css">
+</head>
+<body>
+<header class="top"><div><a class="brand" href="../"><img src="../web/icon.svg" alt="">RepWave</a><nav><a href="../#features">Features</a><a href="./" aria-current="true">Blog</a><a href="../#privacy">Privacy</a><a href="../#pricing">Pricing</a><a href="../#open">Source code</a><a class="beta" href="https://testflight.apple.com/join/5JxVjXsz">Join beta</a><a class="open" href="../app.html#home">Open app</a></nav></div></header>
+<main>
+<h1>Matching RecoFit without a neural network</h1>
+<p class="meta"><time datetime="2026-12-29">29 December 2026</time> · Signal processing</p>
+<p class="lead">RecoFit is the 2014 Microsoft paper that rep counters get compared with. Its code was never published. We rebuilt the method from the paper and extended it. On people it has never seen, the new version counts 92% of sets within one rep and finds the end of the set itself. The counter in our apps today manages 56% on the same sets. It is a prototype: the apps don't use it yet.</p>
+
+<h2>What RecoFit does</h2>
+<p><a href="https://www.microsoft.com/en-us/research/publication/recofit-using-wearable-sensor-find-recognize-count-repetitive-exercises/">The paper</a> has two parts we need. A linear classifier looks at 5 seconds of motion through 224 hand-made features and says "exercise" or "not exercise". A counter then projects the set onto its main axis and keeps the peaks that fit the local rep time. That time is the lag where the signal <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x</annotation></semantics></math></span> best matches itself around a peak at <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">t_0</annotation></semantics></math></span>:</p>
+<div class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>P</mi><mo stretchy="false">(</mo><msub><mi>t</mi><mn>0</mn></msub><mo stretchy="false">)</mo><mo>=</mo><munder><mrow><mi mathvariant="normal">arg max</mi><mo>⁡</mo></mrow><mrow><msub><mi>P</mi><mrow><mi>min</mi><mo>⁡</mo></mrow></msub><mo>≤</mo><mi>τ</mi><mo>≤</mo><msub><mi>P</mi><mrow><mi>max</mi><mo>⁡</mo></mrow></msub></mrow></munder><mtext> </mtext><munder><mo>∑</mo><mrow><mi mathvariant="normal">∣</mi><mi>t</mi><mo>−</mo><msub><mi>t</mi><mn>0</mn></msub><mi mathvariant="normal">∣</mi><mo>≤</mo><msub><mi>P</mi><mrow><mi>max</mi><mo>⁡</mo></mrow></msub></mrow></munder><mi>x</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>x</mi><mo stretchy="false">(</mo><mi>t</mi><mo>+</mo><mi>τ</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">P(t_0) = \operatorname*{arg\,max}_{P_{\min} \le \tau \le P_{\max}} \ \sum_{|t - t_0| \le P_{\max}} x(t)\, x(t + \tau)</annotation></semantics></math></span></div>
+<p>Peaks closer than <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.75</mn><mtext> </mtext><mi>P</mi></mrow><annotation encoding="application/x-tex">0.75\,P</annotation></semantics></math></span> to a taller one are dropped, and so are peaks below half the 40th-percentile height.</p>
+
+<h2>What we changed</h2>
+<ul>
+<li><b>Many simple counters instead of one.</b> We run that counter on five signals from the accelerometer and gyroscope, with three filters, three shortest rep times and both directions of the axis. That gives 90 proposals.</li>
+<li><b>Small decision trees choose.</b> For each proposed count <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">n</annotation></semantics></math></span> in a set of length <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi></mrow><annotation encoding="application/x-tex">T</annotation></semantics></math></span>, they see how many counters agree, and how well the motion repeats at <span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mi mathvariant="normal">/</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">T/n</annotation></semantics></math></span>, at half of it and at double. The highest probability wins:</li>
+</ul>
+<div class="math"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mover accent="true"><mi>n</mi><mo>^</mo></mover><mo>=</mo><munder><mrow><mi mathvariant="normal">arg max</mi><mo>⁡</mo></mrow><mi>n</mi></munder><mtext> </mtext><mi>P</mi><mo fence="true" stretchy="true" minsize="1.2em" maxsize="1.2em">(</mo><mi>n</mi><mtext> is correct</mtext><mo>∣</mo><mtext>agreement</mtext><mo separator="true">,</mo><mtext> </mtext><mi>r</mi><mo stretchy="false">(</mo><mi>T</mi><mi mathvariant="normal">/</mi><mi>n</mi><mo stretchy="false">)</mo><mo separator="true">,</mo><mtext> </mtext><mi>r</mi><mo stretchy="false">(</mo><mi>T</mi><mi mathvariant="normal">/</mi><mn>2</mn><mi>n</mi><mo stretchy="false">)</mo><mo separator="true">,</mo><mtext> </mtext><mi>r</mi><mo stretchy="false">(</mo><mn>2</mn><mi>T</mi><mi mathvariant="normal">/</mi><mi>n</mi><mo stretchy="false">)</mo><mo fence="true" stretchy="true" minsize="1.2em" maxsize="1.2em">)</mo></mrow><annotation encoding="application/x-tex">\hat n = \operatorname*{arg\,max}_{n} \ P\bigl(n \text{ is correct} \mid \text{agreement},\ r(T/n),\ r(T/2n),\ r(2T/n)\bigr)</annotation></semantics></math></span></div>
+<ul>
+<li><b>The end of a set is judged against its own start.</b> A second group of trees sees how far each feature has moved from the first seconds of this set. That adapts to the person without storing anything.</li>
+</ul>
+<p>There are 350 trees with at most 15 leaves each, no neural network, and no randomness when it runs. The core of the counter is short:</p>
+<pre><code>let peaks = spaced(localMaxima(x), () =&gt; minPeriod)      // tallest first
+const P = new Map(peaks.map(i =&gt; [i, bestLag(x, i, minPeriod, maxPeriod)]))
+peaks = spaced(peaks, i =&gt; 0.75 * P.get(i))
+const ref = percentile(peaks.map(i =&gt; x[i]), 40)
+return peaks.filter(i =&gt; x[i] &gt;= 0.5 * ref).length</code></pre>
+
+<h2>Results on RecoFit's data</h2>
+<p>The public dataset has 126 sessions from 94 people. Everything learned was scored only on people left out of training. 95% intervals are in brackets.</p>
+<div class="scroll"><table>
+<tr><th>Test</th><th>Sets</th><th>Within 1 rep</th><th>Exact</th></tr>
+<tr><td>RecoFit paper, set boundaries known</td><td>not stated</td><td>93%</td><td>70%</td></tr>
+<tr><td>Ours, boundaries known, all exercises</td><td>1,228</td><td>89.6% (87–92)</td><td>74.3%</td></tr>
+<tr><td>Ours, without punches and Russian twists</td><td>1,165</td><td>93.0% (91–95)</td><td>77.3%</td></tr>
+<tr><td>Our apps today, finding the end live</td><td>845</td><td>55.7% (52–59)</td><td>31.7%</td></tr>
+<tr><td>Ours, finding the end live</td><td>845</td><td>92.1% (90–94)</td><td>70.7%</td></tr>
+<tr><td>The same, tapped 5 s too early</td><td>845</td><td>89.0% (86–91)</td><td>54.8%</td></tr>
+</table></div>
+<p>So we are ahead on exact counts, and behind within one rep unless two exercises are left out. We left them out after seeing the results, so the full row is the fair one. The reason is the labels: similar punch sets are marked 50 in some cases and 100 in others. The 845 sets are the exercises RepWave counts by sensor. The paper doesn't say whether its 93% comes from people left out of training.</p>
+
+<h2>Results on a real watch</h2>
+<p>RecoFit's sensor sat on the forearm. So we froze everything and ran it on <a href="https://mmfit.github.io">MM-Fit</a>: 21 full workouts, 616 sets, with a Wear OS watch on each wrist.</p>
+<div class="scroll"><table>
+<tr><th>Left wrist</th><th>Within 1 rep</th><th>Exact</th></tr>
+<tr><td>Always guessing 10</td><td>88.6%</td><td>83.1%</td></tr>
+<tr><td>Our apps today, live</td><td>65.1%</td><td>37.2%</td></tr>
+<tr><td>Ours, live</td><td>96.6%</td><td>70.6%</td></tr>
+<tr><td>Ours, boundaries known</td><td>99.0%</td><td>93.7%</td></tr>
+</table></div>
+<p>The first row is a warning: nearly every set in MM-Fit is 10 reps, so it can't rank counters alone. The right wrist was a little worse live, at 93.8%.</p>
+<p>We also altered the left-wrist recordings to imitate other watches, still without retraining. At 25 Hz instead of 50 Hz it gets 96.3% live. Turned half a turn, as if the crown were on the other side, it gets 94.3%, but 81.3% if you also tap 5 s early (89.1% unturned).</p>
+
+<h2>The shortcut we caught</h2>
+<p>An earlier version let the trees see the count itself. It scored well, but on a second dataset its answers leaned towards 10, 15, 20 and 30. It had learned that people like round numbers. We removed that input. Within one rep barely moved, and live exact counts fell from 74% to 71%.</p>
+
+<h2>What still fails</h2>
+<ul>
+<li><b>Messy recordings.</b> On <a href="https://github.com/bbvisual/CaRaCount">CaRa</a>, where long recordings appear to mix the exercise with other movement, it gets only 32% of 160 recordings within one. It counts sets, not one action hidden among others.</li>
+<li><b>Tapping early.</b> The motion of getting into position still costs exact counts.</li>
+<li><b>Slow to finish.</b> It decides about 8 seconds after the last rep.</li>
+<li><b>Untested on Apple Watch and Amazfit.</b> We found no public gym recordings with counted reps from either, and haven't measured battery use.</li>
+</ul>
+<p>Others are working on this too. A <a href="https://arxiv.org/pdf/2612.11464">2026 report</a> with boosted trees gets about 85% within one rep on parts of RecoFit with boundaries known, without being told the exercise. We do tell ours the exercise, because you pick it in the app.</p>
+
+<div class="end"><p>Run it yourself: <a href="https://github.com/ashishpapanai/RepWAVE/tree/main/Tests/recofit"><code>Tests/recofit</code></a>. How the current counter works: <a href="rep-counting.html">counting reps from a wrist accelerometer</a>.</p></div>
+</main>
+</body>
+</html>
