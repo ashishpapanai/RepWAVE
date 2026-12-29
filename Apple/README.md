@@ -33,7 +33,7 @@ Select an exercise on the watch. Set the positive acceleration threshold, start,
 On the phone, use Log to share workout.csv or individual motion files. The summary and trace arrive separately and can take time. Watch History → Resend retries both, with UUID deduplication. No automatic deletion or cloud service is implemented. Both devices retain files in their app Documents directories, subject to OS backups. Treat exported files as private. Export before uninstalling.
 
 ## Data and verification
-Each set-UUID.json contains id, timestamp (UTC ISO 8601), exercise, reps, weight_kg and rpe. The matching motion-UUID.csv contains device uptime in seconds, gravity-removed acceleration in g (the counter itself uses gravity + this) and rotation rates in rad/s. Match by UUID before combining data. The workout CSV keeps the original five columns. The model does not receive history or motion files.
+Each set-UUID.json contains id, timestamp (UTC ISO 8601), exercise, reps, weight_kg and rpe. The matching motion-UUID.csv contains device uptime in seconds, gravity-removed acceleration in g (the counter itself uses gravity + this), rotation rates in rad/s and, in sets recorded since 29 December 2026, gravity in g. Match by UUID before combining data. The workout CSV keeps the original five columns. The model does not receive history or motion files.
 
 Run `xcrun swiftc Watch/Detector.swift Tests/main.swift -o /tmp/repwave-tests && /tmp/repwave-tests` on macOS. The fixtures expect eight peaks along each axis and zero at rest. The watch uses rolling filtered energy for axis selection, exponential smoothing (0.2), a 55% release threshold and a profile-specific cooldown (0.8 s for custom exercises). Slow movements may need a lower threshold. Counts are estimates.
 

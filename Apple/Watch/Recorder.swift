@@ -70,7 +70,7 @@ final class Recorder: NSObject, ObservableObject {
                 self.finish(ending == .different ? "Set done · movement changed" : "Set done")
                 return
             }
-            self.samples += "\(data.timestamp),\(a.x),\(a.y),\(a.z),\(g.x),\(g.y),\(g.z)\n"
+            self.samples += "\(data.timestamp),\(a.x),\(a.y),\(a.z),\(g.x),\(g.y),\(g.z),\(down.x),\(down.y),\(down.z)\n"
             if Date().timeIntervalSince(self.startDate) >= 600 { self.finish("10 minute set limit") }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
@@ -105,7 +105,7 @@ final class Recorder: NSObject, ObservableObject {
         do {
             let url = URL.documentsDirectory.appendingPathComponent("motion-\(setID).csv")
             if !samples.isEmpty {
-                try ("uptime_s,ax_g,ay_g,az_g,gx_rad_s,gy_rad_s,gz_rad_s\n" + samples)
+                try ("uptime_s,ax_g,ay_g,az_g,gx_rad_s,gy_rad_s,gz_rad_s,gravx_g,gravy_g,gravz_g\n" + samples)
                 .write(to: url, atomically: true, encoding: .utf8)
             }
             try library.store(entry)
