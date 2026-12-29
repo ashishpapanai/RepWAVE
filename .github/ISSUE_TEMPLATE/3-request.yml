@@ -1,0 +1,15 @@
+name: Exercise or feature request
+description: Suggest an exercise, a feature or an improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe what you're trying to do and what gets in the way today.
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could RepWave help?
+      description: For an exercise, include its name, equipment and the muscles it works.

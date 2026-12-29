@@ -54,6 +54,10 @@ The [blog](https://ashishpapanai.github.io/RepWAVE/blog/) has engineering notes 
 - [Privacy](https://github.com/ashishpapanai/RepWAVE/wiki/Privacy-and-Your-Data)
 - [Testing](https://github.com/ashishpapanai/RepWAVE/wiki/Testing-and-Verification)
 
+## Questions, ideas and bugs
+
+Ask questions and share ideas in [Discussions](https://github.com/ashishpapanai/RepWAVE/discussions). For a wrong rep count, a bug or a request, [open an issue](https://github.com/ashishpapanai/RepWAVE/issues/new/choose). Both are public, so leave out health data and API keys.
+
 ## Run it from source
 
 ```bash

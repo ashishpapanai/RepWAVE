@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question
+    url: https://github.com/ashishpapanai/RepWAVE/discussions/categories/q-a
+    about: Help with installing or using RepWave.
+  - name: Share an early idea
+    url: https://github.com/ashishpapanai/RepWAVE/discussions/categories/ideas
+    about: Talk it through before it becomes a request.
+  - name: Read the docs
+    url: https://github.com/ashishpapanai/RepWAVE/wiki
+    about: Install guides, how reps are counted, and privacy.

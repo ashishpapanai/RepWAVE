@@ -1,0 +1,31 @@
+name: Bug
+description: Something else is broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Issues are public. Please hide health data, API keys and personal details in text and screenshots."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open …
+        2. Tap …
+    validations: {required: true}
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app?
+      options: [Web app, iPhone, Apple Watch, Android, Wear OS, Amazfit, Website or blog]
+    validations: {required: true}
+  - type: input
+    id: model
+    attributes:
+      label: Device, software version and browser
+      placeholder: Pixel 9, Android 16, Chrome

@@ -1,0 +1,41 @@
+name: Wrong rep count
+description: RepWave counted too many or too few reps, or ended the set at the wrong time.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Issues are public. Please don't post health data, API keys or anything else you want to keep private."
+  - type: input
+    id: exercise
+    attributes:
+      label: Exercise
+      placeholder: Dumbbell Bicep Curl
+    validations: {required: true}
+  - type: input
+    id: actual
+    attributes:
+      label: Reps you did
+      placeholder: "12"
+    validations: {required: true}
+  - type: input
+    id: counted
+    attributes:
+      label: Reps RepWave counted
+      placeholder: "9"
+    validations: {required: true}
+  - type: dropdown
+    id: device
+    attributes:
+      label: What counted the reps?
+      options: [Apple Watch, Wear OS watch, Amazfit watch, iPhone strapped to the arm, Android phone strapped to the arm, Other]
+    validations: {required: true}
+  - type: input
+    id: model
+    attributes:
+      label: Device model and software version
+      placeholder: Apple Watch SE 2, watchOS 26
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else?
+      description: For example, slow or fast reps, which wrist, pauses during the set, or whether it happens every time.
