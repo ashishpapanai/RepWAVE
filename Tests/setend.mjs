@@ -56,4 +56,13 @@ assert.equal(r.why, 'idle'); assert.ok(r.t >= 9 && r.t < 11, `single rep end at 
   assert.ok(why); assert.ok(c.reps > 8, 'the stray movements do cross the threshold'); assert.equal(e.kept, 8)
 }
 
+// Within a set, small wobbles and a second jolt soon after each rep are not extra reps
+{
+  const c = new Counter(0.12, 1.15)
+  c.raw = true
+  const bumps = Array.from({length: 10}, (_, i) => [[2 + 3 * i, 0.6], ...(i > 2 ? [[2 + 3 * i + 1.5, 0.33]] : [])]).flat()
+  for (let t = 0; t < 34; t += 0.02) c.push(t, bumps.reduce((v, [at, size]) => v + size * Math.exp(-(((t - at) / 0.25) ** 2)), 0), 0, 1)
+  assert.equal(c.reps, 10)
+}
+
 console.log('Auto-end checks passed')

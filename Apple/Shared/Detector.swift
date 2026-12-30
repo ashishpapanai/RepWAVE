@@ -2,6 +2,8 @@ import Foundation
 
 /// Counts reps from acceleration in g that still contains gravity (Core Motion's gravity + userAcceleration):
 /// the way gravity swings as the forearm turns is the clearest rep signal there is.
+/// After three reps a new one has to fit the set: at least 0.55 of the usual strength, and not sooner than
+/// 0.6 of the usual time between reps. That drops small wobbles and the second jolt of the same rep.
 /// Same rule as Counter in Zepp/page/counter.js, with raw = true.
 struct Detector {
     private struct Axis {
@@ -14,6 +16,9 @@ struct Detector {
     private var gravity = [0.0, 0.0, 0.0]
     private var last = -Double.infinity
     private var previous: Double?
+    /// Strength of the last 7 reps, and the times between them.
+    private var peaks: [Double] = []
+    private var gaps: [Double] = []
     private(set) var reps = 0
     /// Most active axis right now, its energy, and how strong the last rep was (for SetEnd).
     private(set) var best = 0
@@ -46,14 +51,18 @@ struct Detector {
         best = dominant ?? 0
         energy = axes[best].energy
         for i in axes.indices where axes[i].peak > 0 && axes[i].filtered < threshold * 0.55 {
-            if dominant == i && axes[i].time - last >= cooldown {
+            let since = axes[i].time - last
+            if dominant == i && since >= max(cooldown, 0.6 * Self.usual(gaps)) && axes[i].peak >= 0.55 * Self.usual(peaks) {
                 reps += 1
+                peaks = (peaks + [axes[i].peak]).suffix(7)
+                if since < 8 { gaps = (gaps + [since]).suffix(7) }
                 last = axes[i].time
                 repPeak = axes[i].peak
             }
             axes[i].peak = 0
         }
     }
+    private static func usual(_ list: [Double]) -> Double { list.count < 3 ? 0 : list.sorted()[list.count / 2] }
 }
 
 /// Ends a set without a tap, and decides which reps belong to it. The set is the steady run of similar
