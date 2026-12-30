@@ -6,6 +6,8 @@ import kotlin.math.pow
  * Rep counter, a line-for-line port of Zepp/page/counter.js (used by the web app and phone):
  * per axis, smooth the motion, track its energy, and count a rep when the most active axis rises
  * above `height` and falls back below 55% of it, at least `gap` seconds after the last rep.
+ * After three reps a new one has to fit the set: at least 0.55 of the usual strength, and not sooner than
+ * 0.6 of the usual time between reps. That drops small wobbles and the second jolt of the same rep.
  * `raw` = the input still contains gravity (TYPE_ACCELEROMETER), which is how it counts best: the way
  * gravity swings as the forearm turns is the clearest rep signal there is.
  */
@@ -15,6 +17,10 @@ class Counter(private val height: Double, private val gap: Double, private val r
     private var last = -100.0
     private var axes = List(3) { Axis() }
     private var gravity = DoubleArray(3)
+    /** Strength of the last 7 reps, and the times between them. */
+    private var peaks = listOf<Double>()
+    private var gaps = listOf<Double>()
+    private fun usual(list: List<Double>) = if (list.size < 3) 0.0 else list.sorted()[list.size / 2]
     var reps = 0
         private set
     /** Most active axis, its energy, and how strong the last rep was (for SetEnd). */
@@ -45,7 +51,12 @@ class Counter(private val height: Double, private val gap: Double, private val r
         this.best = best; energy = axes[best].energy
         axes.forEachIndexed { i, a ->
             if (a.peak > 0 && a.smooth < 0.55 * height) {
-                if (i == best && a.time - last >= gap) { reps++; last = a.time; repPeak = a.peak }
+                val since = a.time - last
+                if (i == best && since >= maxOf(gap, 0.6 * usual(gaps)) && a.peak >= 0.55 * usual(peaks)) {
+                    reps++; last = a.time; repPeak = a.peak
+                    peaks = (peaks + a.peak).takeLast(7)
+                    if (since < 8) gaps = (gaps + since).takeLast(7)
+                }
                 a.peak = 0.0
             }
         }

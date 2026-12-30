@@ -1,6 +1,8 @@
 // Counts reps from acceleration in g. Feed it motion that still contains gravity and set raw = true:
 // the way gravity swings as the forearm turns is the clearest rep signal there is. On 707 labelled
 // gym sets (Microsoft RecoFit) that counted far better than gravity-free motion.
+// After three reps a new one has to fit the set: at least 0.55 of the usual strength, and not sooner than
+// 0.6 of the usual time between reps. That drops small wobbles and the second jolt of the same rep.
 // Same rule in Apple/Shared/Detector.swift and Android/wear/.../Counter.kt.
 export class Counter {
   constructor(height, gap) {
@@ -8,6 +10,8 @@ export class Counter {
     this.gap = gap
     this.previous = this.last = -100
     this.reps = 0
+    this.peaks = []   // strength of the last 7 reps, and the times between them
+    this.gaps = []
   }
   push(t, x, y, z) {
     if (t <= this.previous) return
@@ -38,8 +42,11 @@ export class Counter {
     this.energy = this.axes[best].energy
     this.axes.forEach((a,i)=>{
       if (a.peak > 0 && a.smooth < .55*this.height) {
-        if (i===best && a.time-this.last >= this.gap) {
+        const since = a.time-this.last
+        if (i===best && since >= Math.max(this.gap, .6*usual(this.gaps)) && a.peak >= .55*usual(this.peaks)) {
           this.reps++
+          this.peaks = [...this.peaks, a.peak].slice(-7)
+          if (since < 8) this.gaps = [...this.gaps, since].slice(-7)
           this.last = a.time
           this.repPeak = a.peak
         }
@@ -74,6 +81,7 @@ export class SetEnd {
   }
 }
 const median = list => [...list].sort((a, b) => a - b)[list.length >> 1]
+const usual = list => list.length < 3 ? 0 : median(list)
 // The longest stretch of similar reps without a long pause, plus neighbouring stretches of 3 or more.
 function steadyRun(times, peaks) {
   const n = times.length, all = {count: n, end: times[n - 1], gap: 0}
