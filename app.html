@@ -48,20 +48,35 @@ dialog#swapDlg::backdrop,dialog#wDlg::backdrop,dialog#todayDlg::backdrop,dialog#
 ul.plain.swaps li{cursor:pointer;justify-content:flex-start;gap:12px;text-align:left}
 ul.plain.swaps li:hover{background:var(--fill);border-radius:10px}
 ul.plain.swaps li>div{flex:1}
-.swaps .thumb{position:relative;padding:0;min-height:0;border-radius:6px;flex:none;background:none;line-height:0}
-.swaps .thumb img{width:64px;height:43px;object-fit:cover;border-radius:6px;flex:none;background:#fff}
-.swaps .zoomicon{position:absolute;right:2px;bottom:2px;font-size:11px;line-height:1;padding:2px 3px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff}
-.swaps .thumb[aria-expanded=true] img{outline:2px solid var(--tint);outline-offset:1px}
-ul.plain.swaps li.zoom{display:block;cursor:default;border-top:none;padding-top:0}
+.thumb{position:relative;width:64px;height:43px;overflow:hidden;padding:0;min-height:0;border-radius:6px;flex:none;background:none;line-height:0}
+.thumb img{width:64px;height:43px;object-fit:cover;border-radius:6px;flex:none;background:#fff}
+.zoomicon{position:absolute;right:2px;bottom:2px;font-size:11px;line-height:1;padding:2px 3px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff}
+.thumb[aria-expanded=true]{outline:2px solid var(--tint);outline-offset:1px}
+.thumb img+img{position:absolute;inset:0;animation:demo 2.6s ease-in-out infinite}
+.thumb .noimg{display:grid;place-items:center;font-size:12px;line-height:1;color:var(--label-2)}
+ul.plain li.zoom{display:block;cursor:default;border-top:none;padding-top:0}
 ul.plain.swaps li.zoom:hover{background:none}
-.swaps li.zoom .demo{max-width:none;margin:0 0 10px}
+.swaps li.zoom .demo{max-width:none}
+li.zoom .demo{margin:0 0 10px}
 .swaps li.zoom button{width:100%}
-.swaps li .noimg{width:64px;height:43px;border-radius:6px;background:var(--fill);flex:none}
+.noimg{width:64px;height:43px;border-radius:6px;background:var(--fill);flex:none}
 .swaps li.ai b::after{content:" · AI pick";color:var(--tint);font-weight:500;font-size:13px}
 .plan-list li .acts{flex-wrap:wrap;justify-content:flex-end}
 /* looping start/end photos */
 .demo{position:relative;margin:12px 0;border-radius:12px;overflow:hidden;background:#fff;aspect-ratio:3/2;max-width:420px;cursor:pointer}
 .demo.small{max-width:300px;margin:0 0 14px}
+.demo .like{position:absolute;left:8px;top:8px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff}
+.steps{margin:0 0 14px}
+/* while a set runs the demo stays, smaller, so the rep count is still in view */
+.live.counting .demo{max-width:210px;margin:0 auto}
+.live.counting :is(.steps,#tCue,#tMeta,#tSuggest,#tPick,#modeRow,.handsfree,.settings){display:none}
+ul.plain .steps li{display:list-item;border:none;padding:0;min-height:0}
+.plan-list li:not(.zoom):not(.add),.queue li:not(.zoom){flex-wrap:wrap}
+.plan-list li>div:not(.acts),.queue li>div:not(.acts){flex:1 1 0}
+@media(max-width:560px){.plan-list li>.acts,.queue li>.acts{flex-basis:100%;justify-content:flex-end}}
+.moves{margin:8px 0}
+.move{border-top:.5px solid var(--separator);padding:4px 0}
+.move ol{padding-left:20px;font-size:14.5px}
 .demo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .demo img+img{animation:demo 2.6s ease-in-out infinite}
 .demo.paused img+img{animation-play-state:paused}
@@ -166,6 +181,13 @@ canvas#wave{width:100%;flex:1;min-height:150px;display:block}
   .scope{order:3;margin-top:14px}
   .settings{order:4}
   .gauge{max-width:184px}
+  .live.counting{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:center}
+  .live.counting>*,.live.counting .scope{grid-column:1/-1}
+  .live.counting #tDemo{grid-column:1}
+  .live.counting .gauge-block{grid-column:2;order:0}
+  .live.counting #tDemo:empty{display:none}
+  .live.counting #tDemo:empty~.split .gauge-block{grid-column:1/-1}
+  .live.counting .scope{order:1}
 }
 .fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
 .fields input{font-variant-numeric:tabular-nums}
@@ -554,7 +576,13 @@ dialog#wDlg{max-width:460px;overflow-y:auto}
 
   <div class="card" id="queueCard" hidden>
     <div class="row spread"><h2 style="margin:0">Session</h2><div class="row" style="gap:2px"><button class="ghost" id="queueSave">Save as routine</button><button class="ghost danger" id="queueClear">Clear</button></div></div>
+    <div id="queueWarm"></div>
     <ul class="plain queue" id="queue"></ul>
+  </div>
+
+  <div class="card" id="coolCard" hidden>
+    <div class="row spread"><h2 style="margin:0">Session complete</h2><button class="ghost" id="coolDone">Done</button></div>
+    <div id="coolMoves"></div>
   </div>
 </section>
 

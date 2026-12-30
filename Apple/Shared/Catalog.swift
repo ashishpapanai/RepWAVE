@@ -57,8 +57,12 @@ struct CatalogScreen: View {
 struct LiftDemo: View {
     let id: String
     var showLabel = true
+    /// Set when these are photos of a close match, so the caption can say so.
+    var similarTo: String?
+    var loops = true
     @State private var end = false
     @State private var paused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private func image(_ n: Int) -> UIImage? {
         let url = Bundle.main.url(forResource: "\(n)", withExtension: "webp", subdirectory: "img/\(id)")
         return url.flatMap { UIImage(contentsOfFile: $0.path) }
@@ -69,14 +73,14 @@ struct LiftDemo: View {
                 Image(uiImage: a).resizable().scaledToFill()
                 Image(uiImage: b).resizable().scaledToFill().opacity(end ? 1 : 0)
                 if showLabel {
-                    Text(end ? "End" : "Start").font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(.white).padding(8)
+                    tag(end ? "End" : "Start")
+                    if let similarTo { tag("Similar move: " + similarTo).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
                 }
             }
             .aspectRatio(3 / 2, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12))
-            .onTapGesture { paused.toggle() }
+            .onTapGesture { if reduceMotion { end.toggle() } else { paused.toggle() } }   // with Reduce Motion, a tap switches position
             .task(id: paused) {
-                while !paused && !Task.isCancelled {
+                while loops && !reduceMotion && !paused && !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(1.3))
                     if !paused { withAnimation(.easeInOut(duration: 0.35)) { end.toggle() } }
                 }
@@ -84,7 +88,64 @@ struct LiftDemo: View {
             .accessibilityLabel("Demo: start and end positions")
         }
     }
+    private func tag(_ text: String) -> some View {
+        Text(text).font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2)
+            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(.white).padding(8)
+    }
 }
+
+#if os(iOS)
+extension Lift {
+    /// A few exercises have no photos of their own; these show a close match, and the caption says so.
+    private static let similar = ["Standing band curl": "Standing Biceps Cable Curl", "Kettlebell Overhead Triceps Extension": "Standing Dumbbell Triceps Extension"]
+    /// Photos to show for this exercise, and the name of the match when they aren't its own.
+    var photos: (id: String, similarTo: String?)? {
+        if Bundle.main.url(forResource: "1", withExtension: "webp", subdirectory: "img/\(id)") != nil { return (id, nil) }
+        return Self.similar[name].flatMap { Self.lookup($0) }.map { ($0.id, $0.name) }
+    }
+}
+
+/// Small demo for exercise lists. Tap for the full one with the steps.
+struct LiftThumb: View {
+    let lift: Lift
+    var loops = true
+    @State private var open = false
+    var body: some View {
+        Button { open = true } label: {
+            Group {
+                if let p = lift.photos { LiftDemo(id: p.id, showLabel: false, loops: loops).allowsHitTesting(false) }
+                else { Image(systemName: "list.number").frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary) }
+            }
+            .frame(width: 60, height: 40).clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.borderless).accessibilityLabel("Show how to do \(lift.name)")
+        .sheet(isPresented: $open) { LiftHowTo(lift: lift).presentationDetents([.medium, .large]) }
+    }
+}
+
+struct LiftHowTo: View {
+    let lift: Lift
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List {
+                if let p = lift.photos { LiftDemo(id: p.id, similarTo: p.similarTo).listRowInsets(EdgeInsets()) }
+                Section("How to do it") { LiftSteps(lift: lift) }
+            }
+            .navigationTitle(lift.name).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+struct LiftSteps: View {
+    let lift: Lift
+    var body: some View {
+        ForEach(lift.instructions.indices, id: \.self) { i in Text("\(i + 1). " + lift.instructions[i]).font(.subheadline) }
+        Text("Watch for: " + lift.mistake).font(.subheadline).foregroundStyle(.secondary)
+    }
+}
+#endif
 
 struct LiftDetail: View {
     let lift: Lift
@@ -93,7 +154,7 @@ struct LiftDetail: View {
     var body: some View {
         List {
             #if os(iOS)
-            LiftDemo(id: lift.id).listRowInsets(EdgeInsets())
+            if let p = lift.photos { LiftDemo(id: p.id, similarTo: p.similarTo).listRowInsets(EdgeInsets()) }
             #endif
             Text(lift.name).bold()
             Text(lift.equipment + " · " + lift.level)

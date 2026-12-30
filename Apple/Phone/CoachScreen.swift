@@ -115,6 +115,7 @@ struct CoachScreen: View {
                 Section {
                     ForEach(plan) { item in
                         HStack {
+                            LiftThumb(lift: item.lift)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.lift.name).bold()
                                 Text(detail(item)).font(.subheadline).foregroundStyle(.secondary)
@@ -341,14 +342,17 @@ struct SwapSheet: View {
                 } footer: { Text("Or pick any option below. Same main muscle, your equipment first.") }
                 Section("Replace \(lift.name) with") {
                     ForEach(picks + options.filter { o in !picks.contains { $0.name == o.name } }, id: \.name) { l in
-                        Button { onPick(l); dismiss() } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack {
-                                    Text(l.name).bold().foregroundStyle(.primary)
-                                    if picks.contains(where: { $0.name == l.name }) { Text("AI pick").font(.caption).foregroundStyle(.tint) }
+                        HStack {
+                            LiftThumb(lift: l, loops: false)
+                            Button { onPick(l); dismiss() } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack {
+                                        Text(l.name).bold().foregroundStyle(.primary)
+                                        if picks.contains(where: { $0.name == l.name }) { Text("AI pick").font(.caption).foregroundStyle(.tint) }
+                                    }
+                                    Text("\(l.equipment) · \(l.level)" + (gear.contains(l.equipment) ? "" : " · needs other equipment"))
+                                        .font(.subheadline).foregroundStyle(.secondary)
                                 }
-                                Text("\(l.equipment) · \(l.level)" + (gear.contains(l.equipment) ? "" : " · needs other equipment"))
-                                    .font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -441,12 +445,15 @@ struct AddExerciseSheet: View {
             .sorted { score($0) > score($1) }.prefix(60)
         NavigationStack {
             List(Array(list), id: \.name) { l in
-                Button { onPick(l); dismiss() } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(l.name).bold().foregroundStyle(.primary)
-                        let m = l.primaryMuscles.first ?? ""
-                        Text("\(BodyFigure.label(m)) · \(l.equipment)" + ((rec[m] ?? 100) < Recovery.ready ? " · still recovering" : "") + (gear.contains(l.equipment) ? "" : " · needs other equipment"))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                HStack {
+                    LiftThumb(lift: l, loops: false)
+                    Button { onPick(l); dismiss() } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(l.name).bold().foregroundStyle(.primary)
+                            let m = l.primaryMuscles.first ?? ""
+                            Text("\(BodyFigure.label(m)) · \(l.equipment)" + ((rec[m] ?? 100) < Recovery.ready ? " · still recovering" : "") + (gear.contains(l.equipment) ? "" : " · needs other equipment"))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }

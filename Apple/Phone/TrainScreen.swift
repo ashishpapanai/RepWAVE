@@ -110,8 +110,15 @@ struct TrainScreen: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if let queue { Text(queue.label).font(.caption.weight(.semibold)).foregroundStyle(.pink) }
                     Text(name).font(.title2.bold())
-                    if let lift { Text(lift.cue).font(.subheadline).foregroundStyle(.secondary) }
+                    if counter.phase == .idle, let lift { Text(lift.cue).font(.subheadline).foregroundStyle(.secondary) }
                 }
+                if !finished, let lift, let p = lift.photos {
+                    // Stays during the set, smaller, so the rep count is still in view.
+                    LiftDemo(id: p.id, similarTo: p.similarTo ?? (lift.name.localizedCaseInsensitiveCompare(name) == .orderedSame ? nil : lift.name))
+                        .id(p.id)
+                        .frame(maxWidth: counter.phase == .idle ? 320 : 190).frame(maxWidth: .infinity)
+                }
+                if !finished, counter.phase == .idle, let lift { DisclosureGroup("How to do it") { LiftSteps(lift: lift) } }
                 Picker("Count with", selection: $mode) {
                     ForEach(CountMode.allCases) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
                 }
@@ -173,11 +180,11 @@ struct TrainScreen: View {
 
     private var phoneSection: some View {
         Section {
-            HStack(alignment: .top, spacing: 12) {
+            if counter.phase != .counting { HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "iphone.gen3").font(.title).foregroundStyle(.pink)
                 Text("Strap the phone to the forearm of the arm that moves, close to the wrist (upper arm or chest for squats and lunges). A phone on the bench or in a pocket can't count.")
                     .font(.subheadline).foregroundStyle(.secondary)
-            }
+            } }
             countRing
             switch counter.phase {
             case .idle:
