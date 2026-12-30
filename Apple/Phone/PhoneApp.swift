@@ -429,7 +429,7 @@ struct SessionDetail: View {
             #if APPSTORE
             .sheet(isPresented: $strava) { ExportSheet(w: w, image: w.card(height: 506)) }
             #else
-            .sheet(isPresented: $strava) { StravaSheet(w: w, image: w.card(height: 506)).interactiveDismissDisabled() }
+            .sheet(isPresented: $strava) { StravaSheet(w: w).interactiveDismissDisabled() }
             #endif
             .task(id: w.sets.count) {
                 image = w.card()

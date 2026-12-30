@@ -8,7 +8,7 @@ found = re.findall(r'static let (\w+) = (helpers \+ )?(?:"""\n(.*?)\n    """|"([
 def text(block, line): return (re.sub(r'^    ', '', block, flags=re.M) if block else line).replace('\\\\', '\\').strip('\n')
 parts = {name: (text(b, l), bool(h)) for name, h, b, l in found}
 helpers = parts.pop('helpers')[0]
-assert len(parts) == 11, sorted(parts)
+assert len(parts) == 9, sorted(parts)
 made = '// Made by Tests/strava-pages.py from Apple/Phone/StravaPoster.swift. Do not edit here.\n' + ''.join(
     f'//# {n}\n{helpers + chr(10) if h else ""}{t}\n' for n, (t, h) in parts.items())
 if '--write' in sys.argv: out.write_text(made)

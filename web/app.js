@@ -1063,8 +1063,7 @@ $('savePicture').onclick = async () => {
 const listOf = w => w.exercises.flatMap(e => e.sets).sort((a, b) => a.timestamp.localeCompare(b.timestamp))
 async function postOf(w) {
   const list = listOf(w), m = musclesOf(list)
-  return {key: w.day, title: postTitle(w, m), text: postText(w, m, kcalOf(w)), file: await base64(new Blob([await workoutFile(list)])),
-    photo: await picture(list, {height: 1350, type: 'image/jpeg'})}
+  return {key: w.day, title: postTitle(w, m), text: postText(w, m, kcalOf(w)), file: await base64(new Blob([await workoutFile(list)]))}
 }
 let postRun = 0   // changes when the dialog closes, so a stopped post doesn't draw into it
 const postView = (cls, ...kids) => { $('postBody').className = cls; $('postBody').replaceChildren(...kids.filter(Boolean)) }
@@ -1075,7 +1074,7 @@ const LIMIT = 'Strava only takes a certain number of uploads a day. Try again in
 const PRIVACY = 'Uses your default Strava privacy setting.'
 POST?.addListener('stravaActivity', e => posts.save(e.key, e.id))
 POST?.addListener('stravaStep', e => { const s = $('postStep'); if (s) s.textContent = e.text })
-const send = async (p, more = {}) => POST.post({...p, photo: await base64(p.photo), activity: posts.posted(p.key) || undefined, ...more})
+const send = async (p, more = {}) => POST.post({...p, activity: posts.posted(p.key) || undefined, ...more})
 function closePost() { postRun++; $('postDlg').close(); POST.finish().catch(() => {}); renderPosts() }
 $('postClose').onclick = closePost
 $('postDlg').addEventListener('cancel', e => { e.preventDefault(); closePost() })
@@ -1084,15 +1083,13 @@ $('stravaPost').onclick = async () => {
   const w = sessions(sets).find(x => x.day === $('shareDay').value); if (!w) return
   const run = ++postRun
   let p; try { p = await postOf(w) } catch (e) { return toast(e.message || 'Couldn’t prepare the post') }
-  const photoUrl = URL.createObjectURL(p.photo)
   $('postTitle').textContent = 'Strava'; $('postClose').textContent = 'Close'
   const review = problem => {
     const go = orange(posts.posted(w.day) ? 'Update on Strava' : 'Post to Strava', go2)
     const name = el('textarea', {rows: 2, value: p.title, oninput: () => { p.title = name.value; go.disabled = !name.value.trim() }}), old = posts.posted(w.day)
     postView('', problem && el('p', {textContent: problem, style: 'color:var(--red)'}), el('label', {}, 'Title', name), el('label', {}, 'Description'), el('pre', {textContent: p.text}),
-      el('img', {src: photoUrl, alt: 'Workout picture'}),
       go,
-      say2(old ? 'Updating changes the title, description and picture. To fill in Strava’s exercise log, delete the activity on Strava, then post again.' : PRIVACY, true),
+      say2(old ? 'Updating changes the title and description. To fill in Strava’s exercise log, delete the activity on Strava, then post again.' : PRIVACY, true),
       old && plain('I deleted it, post as new', () => { posts.save(w.day, null); review() }))
   }
   const go2 = async () => {
@@ -1102,10 +1099,10 @@ $('stravaPost').onclick = async () => {
     if (run !== postRun) return
     if (r.phase === 'done') {
       posts.finish(w.day)
-      postView('busy', el('h3', {textContent: '✓ On Strava'}), say2(r.photo ? p.title : 'The workout is posted, but Strava didn’t keep the picture. You can add it from Photos in the Strava app.'),
+      postView('busy', el('h3', {textContent: '✓ On Strava'}), say2(p.title),
         orange('View on Strava', () => POST.view({activity: r.activity}).catch(() => {})))
     } else if (r.phase === 'duplicate') {
-      postView('busy', el('h3', {textContent: 'Already on Strava'}), say2('Strava has an activity at this time.' + (r.activity ? ' You can replace its title, sport and description with this workout, and add the picture if it has none. To fill in Strava’s exercise log too, delete it on Strava and post again.' : '')),
+      postView('busy', el('h3', {textContent: 'Already on Strava'}), say2('Strava has an activity at this time.' + (r.activity ? ' You can replace its title, sport and description with this workout. To fill in Strava’s exercise log too, delete it on Strava and post again.' : '')),
         r.activity && orange('Update that activity', () => { posts.save(w.day, r.activity); go2() }),
         r.activity && plain('I deleted it, post again', go2),
         r.activity && plain('View it first', () => POST.view({activity: r.activity}).catch(e => toast(e.message))))
@@ -1129,7 +1126,7 @@ $('postAll').onclick = () => {
     say2(PRIVACY + ' Followers may see each one in their feed.', true))
   const work = async () => {
     const queue = list.filter(w => !off.has(w.day)).reverse()   // oldest first, so the feed is in order
-    let done = 0, existing = 0, noPhoto = 0, left = 0, problem = ''
+    let done = 0, existing = 0, left = 0, problem = ''
     $('postClose').textContent = 'Stop'
     for (const [i, w] of queue.entries()) {
       let r
@@ -1141,14 +1138,14 @@ $('postAll').onclick = () => {
         r = await send(p, {canSkip: true})
       } catch (e) { r = {phase: 'closed'}; problem = e.message || 'Couldn’t post to Strava' }
       if (run !== postRun) return
-      if (r.phase === 'done') { posts.finish(w.day); done++; if (!r.photo) noPhoto++ }
+      if (r.phase === 'done') { posts.finish(w.day); done++ }
       else if (r.phase === 'duplicate') { posts.skip(w.day); existing++ }
       else if (r.phase === 'skipped') left++
       else { if (r.phase === 'limit') problem = LIMIT; left += queue.length - i; break }
     }
     $('postClose').textContent = 'Close'
     postView('busy', el('h3', {textContent: `${done} on Strava`}), problem && say2(problem), existing && say2(`${existing} skipped: Strava already had an activity at that time.`),
-      noPhoto && say2(`${noPhoto} posted without the picture: Strava didn’t keep it.`), left && say2(`${left} not finished. Post all again to continue.`))
+      left && say2(`${left} not finished. Post all again to continue.`))
     renderPosts()
   }
   $('postDlg').showModal()
