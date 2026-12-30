@@ -6,6 +6,7 @@ instead of operating Strava's website, it exports the workout file, text and pic
 ```
 bash Apple/appstore.sh check         # build and check, unsigned, nothing sent
 bash Apple/appstore.sh upload 1.0    # sign and upload to TestFlight
+bash Apple/appstore.sh testflight 1.0 # the same with direct Strava posting, for testers only: don't submit it
 ```
 
 ## Once, before the first upload
