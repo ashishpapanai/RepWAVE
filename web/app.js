@@ -19,6 +19,7 @@ import {due as dueWorkouts} from './health.js'
 import * as cloud from './cloud.js'
 import {bodyMap, bodyLabel} from './body.js'
 import {sessions, week as weekStats, muscleLoad, muscleChart} from './sessions.js'
+import {suggest as suggestMoves, mainMuscles} from './stretches.js'
 
 const $ = id => document.getElementById(id)
 const el = (tag, props = {}, ...kids) => {
@@ -64,16 +65,59 @@ addEventListener('hashchange', () => go(location.hash.slice(1)))
 // ---------- exercise details ----------
 // Start and end photos (Free Exercise DB, public domain) looped like a GIF. Tap to pause.
 // With reduced motion the two positions sit side by side instead.
+// A few exercises have no photos of their own. These show a close match, and the caption says so.
+const SIMILAR = {'Standing band curl': 'Standing Biceps Cable Curl', 'Kettlebell Overhead Triceps Extension': 'Standing Dumbbell Triceps Extension', 'Kettlebell deadlift': 'Barbell Deadlift'}
+function photos(r) {
+  const own = r.image || lookup(r.name)?.image, like = own ? null : SIMILAR[r.name], id = own || (like && lookup(like)?.image)
+  return id ? {like, src: n => `web/img/${encodeURIComponent(id)}/${n}.webp`} : null
+}
 function demo(r, small = false) {
-  const id = r.image || lookup(r.name)?.image
-  if (!id) return null
-  const src = n => `web/img/${encodeURIComponent(id)}/${n}.webp`
+  const pic = photos(r)
+  if (!pic) return null
+  const {src, like} = pic
   const box = el('figure', {className: 'demo' + (small ? ' small' : ''), title: 'Tap to pause'})
-  box.append(el('img', {src: src(0), alt: `${r.name}: start position`, loading: 'lazy', decoding: 'async'}),
-    el('img', {src: src(1), alt: `${r.name}: end position`, loading: 'lazy', decoding: 'async'}),
+  box.append(el('img', {src: src(0), alt: `${like || r.name}: start position`, loading: 'lazy', decoding: 'async'}),
+    el('img', {src: src(1), alt: `${like || r.name}: end position`, loading: 'lazy', decoding: 'async'}),
     el('figcaption', {}, el('span', {textContent: 'Start'}), el('span', {textContent: 'End'})))
+  if (like) box.append(el('small', {className: 'like', textContent: 'Similar move: ' + like}))
   box.onclick = () => box.classList.toggle('paused')
   return box
+}
+// Small looping demo for exercise lists. Opens the full one below its row.
+function thumb(r, props = {}) {
+  const pic = photos(r)
+  if (!pic && !r.instructions?.length) return el('span', {className: 'noimg'})
+  const img = n => el('img', {src: pic.src(n), alt: '', loading: 'lazy', decoding: 'async'})
+  return el('button', {className: 'thumb', type: 'button', 'aria-label': `Show how to do ${r.name}`, 'aria-expanded': 'false', title: 'Show the movement', ...props},
+    ...(pic ? [img(0), img(1)] : [el('span', {className: 'noimg', textContent: 'Steps'})]), el('span', {className: 'zoomicon', textContent: '⤢'}))
+}
+const steps = (r, open = false) => r.instructions?.length ? el('details', {className: 'steps', open}, el('summary', {textContent: 'How to do it'}),
+  el('ol', {}, ...r.instructions.map(s => el('li', {textContent: s}))),
+  r.mistake ? el('p', {className: 'muted', textContent: 'Watch for: ' + r.mistake}) : '') : null
+// Opens or closes the row under a list item; one open row per list.
+function toggleZoom(btn, ...kids) {
+  const li = btn.closest('li'), list = li.parentElement, open = li.nextElementSibling?.classList.contains('zoom')
+  list.querySelectorAll('li.zoom').forEach(z => z.remove())
+  list.querySelectorAll('.thumb[aria-expanded=true]').forEach(t => t.setAttribute('aria-expanded', 'false'))
+  if (open) return
+  btn.setAttribute('aria-expanded', 'true')
+  const z = el('li', {className: 'zoom'}, ...kids.filter(Boolean))
+  li.after(z); z.scrollIntoView({block: 'nearest', behavior: 'smooth'})
+}
+const howThumb = r => thumb(r, {onclick: e => toggleZoom(e.currentTarget, demo(r), steps(r, true))})
+// Warm-up moves or stretches for the exercises of a session: a closed list, each move opens to photos and steps.
+const MOVES = {
+  warm: ['Warm-up moves', 'About 30 seconds each, easy and controlled. Then do lighter sets of your first exercise.'],
+  cool: ['Stretches for after', 'Optional. Hold each for 15–30 seconds on both sides. Mild tension is fine, pain is not.'],
+}
+function moveList(kind, names, open = false) {
+  const list = suggestMoves(kind, mainMuscles(names.map(lookup)))
+  if (!list.length) return null
+  const [title, hint] = MOVES[kind]
+  return el('details', {className: 'moves', open}, el('summary', {textContent: `${title} · ${list.length}`}),
+    el('p', {className: 'muted', style: 'font-size:13.5px', textContent: hint}),
+    ...list.map(r => el('details', {className: 'move'}, el('summary', {textContent: r.name}),
+      demo(r, true), el('ol', {}, ...r.instructions.map(s => el('li', {textContent: s}))))))
 }
 const profileLabel = p => p === 'manual' ? 'Count manually' : 'Sensor counting'
 function exerciseCard(hit, note) {
@@ -345,7 +389,7 @@ function renderPlan(items, notes = [], byAI = false) {
   const list = el('ul', {className: 'plain plan-list'})
   items.forEach((it, i) => {
     const r = it.row
-    list.append(el('li', {},
+    list.append(el('li', {}, howThumb(r),
       el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
         el('span', {className: 'tag tint', textContent: NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]}),
         el('small', {textContent: ` ${it.sets} × ${it.reps || (prefs.profile ? GOALS[prefs.profile.goal].range.join('–') : '8–12')}${(w => w?.kg ? ` @ ${w.kg} kg` : '')(weightFor(r))} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${r.profile === 'manual' ? ' · tap count' : ''}`}),
@@ -367,7 +411,7 @@ function renderPlan(items, notes = [], byAI = false) {
   const routine = () => items.map(it => ({name: it.row.name, sets: it.sets, reps: it.reps, rest: it.rest, warmup: it.warmup, group: it.group}))
   out.replaceChildren(el('div', {className: 'result'},
     byAI ? el('p', {className: 'muted', style: 'font-size:13px', textContent: `Built by ${byAI.by} from ${byAI.n} catalog exercises that fit your equipment. Swap anything you don't like.`}) : '',
-    list,
+    moveList('warm', items.map(it => it.row.name)), list, moveList('cool', items.map(it => it.row.name)),
     ...notes.map(n => el('p', {className: 'muted', style: 'font-size:13.5px', textContent: n})),
     el('p', {className: 'muted', style: 'font-size:13.5px', textContent: 'A general starting point: stop each set with 1–3 reps left in reserve (RPE 7–9) and rest 60–120 s. Pick a weight you can control.'}),
     el('div', {className: 'row'},
@@ -424,7 +468,7 @@ function addExercise(items, onPick) {
     const hits = base.filter(r => words.every(w => (r.name + ' ' + r.equipment + ' ' + r.primaryMuscles.map(m => NAME[m] || m).join(' ')).toLowerCase().includes(w))).slice(0, 40)
     $('swapList').replaceChildren(...hits.map(r => el('li', {tabIndex: 0, role: 'button',
       onclick: () => { dlg.close(); onPick(r); toast(`Added ${r.name}`) }, onkeydown: e => { if (e.key === 'Enter') e.currentTarget.click() }},
-      r.image ? el('span', {className: 'thumb'}, el('img', {src: `web/img/${encodeURIComponent(r.image)}/1.webp`, alt: '', loading: 'lazy'})) : el('span', {className: 'noimg'}),
+      thumb(r, {onclick: e => { e.stopPropagation(); toggleZoom(e.currentTarget, demo(r), steps(r), el('button', {className: 'primary', textContent: `Add ${r.name}`, onclick: () => { dlg.close(); onPick(r); toast(`Added ${r.name}`) }})) }, onkeydown: e => e.stopPropagation()}),
       el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
         el('small', {className: 'muted', textContent: `${NAME[r.primaryMuscles[0]] || r.primaryMuscles[0]} · ${r.equipment === 'body only' ? 'bodyweight' : r.equipment}${(rec[r.primaryMuscles[0]]?.pct ?? 100) < READY ? ' · still recovering' : ''}`})))))
     if (!hits.length) $('swapList').replaceChildren(el('li', {textContent: 'Nothing matches. Try another word.'}))
@@ -445,19 +489,7 @@ function swap(row, onPick) {
     $('swapList').replaceChildren(...order.map(r => el('li', {className: aiPicks.includes(r) ? 'ai' : '', tabIndex: 0, role: 'button',
       onclick: () => { dlg.close(); onPick(r); toast(`Swapped in ${r.name}`) },
       onkeydown: e => { if (e.key === 'Enter') e.currentTarget.click() }},
-      r.image ? el('button', {className: 'thumb', type: 'button', 'aria-label': `Show how to do ${r.name}`, title: 'Show the movement',
-        onclick: e => {
-          e.stopPropagation()
-          const li = e.currentTarget.closest('li'), open = li.nextElementSibling?.classList.contains('zoom')
-          $('swapList').querySelectorAll('li.zoom').forEach(z => z.remove())
-          $('swapList').querySelectorAll('.thumb[aria-expanded=true]').forEach(t => t.setAttribute('aria-expanded', 'false'))
-          if (open) return
-          e.currentTarget.setAttribute('aria-expanded', 'true')
-          const z = el('li', {className: 'zoom'}, demo(r))
-          z.append(el('button', {className: 'primary', textContent: `Use ${r.name}`, onclick: () => li.click()}))
-          li.after(z); z.scrollIntoView({block: 'nearest', behavior: 'smooth'})
-        }}, el('img', {src: `web/img/${encodeURIComponent(r.image)}/1.webp`, alt: '', loading: 'lazy'}), el('span', {className: 'zoomicon', textContent: '⤢'}))
-        : el('span', {className: 'noimg'}),
+      thumb(r, {onclick: e => { e.stopPropagation(); const li = e.currentTarget.closest('li'); toggleZoom(e.currentTarget, demo(r), steps(r), el('button', {className: 'primary', textContent: `Use ${r.name}`, onclick: () => li.click()})) }, onkeydown: e => e.stopPropagation()}),
       el('div', {style: 'min-width:0'}, el('b', {textContent: r.name}), el('br'),
         el('small', {className: 'muted', textContent: `${r.equipment === 'body only' ? 'bodyweight' : r.equipment} · ${r.level}${prefs.gear.includes(r.equipment) ? '' : ' · needs other equipment'}`})))))
   }
@@ -518,7 +550,7 @@ function setCurrent(r) {
   $('tName').textContent = current.name
   $('tMeta').replaceChildren(...metaTags(current).map(([t, cls]) => el('span', {className: 'tag ' + (cls || ''), textContent: t})))
   $('tCue').textContent = current.cue || ''
-  $('tDemo').replaceChildren(...[demo(current, true)].filter(Boolean))
+  $('tDemo').replaceChildren(...[demo(current, true), steps(current)].filter(Boolean))
   const tuned = prefs.calib?.[current.name]
   th.value = tuned?.th ?? current.threshold ?? 0.2; cd.value = tuned?.cd ?? current.cooldown ?? 1.1
   try { renderCalib() } catch {}   // not ready yet during startup
@@ -678,7 +710,7 @@ async function start() {
   }
   cancelAutosave()
   counter = new Counter(+th.value, +cd.value); setEnd = new SetEnd()
-  running = true; gotMotion = false; wave = []; peaks = []; $('tDemo').hidden = running
+  running = true; gotMotion = false; wave = []; peaks = []; $('tDemo').parentElement.classList.toggle('counting', running)
   // In sensor mode give the person time to strap the phone on before counting starts.
   armed = mode !== 'sensor'
   started = Date.now() + (armed ? 0 : COUNTDOWN * 1000); lastRep = started
@@ -708,7 +740,7 @@ async function start() {
 function end() {
   if (!running) return
   if (mode === 'sensor' && setEnd && setEnd.kept < counter.reps) counter.reps = setEnd.kept
-  running = false; armed = false; clearInterval(tick); $('tDemo').hidden = running
+  running = false; armed = false; clearInterval(tick); $('tDemo').parentElement.classList.toggle('counting', running)
   setTimes = {start: new Date(Math.min(started, Date.now())).toISOString(), end: new Date().toISOString()}
   lastRec = mode === 'sensor' && rec.length ? {name: current.name, samples: rec, raw: rawMode, counted: counter.reps} : null; rec = []
   say(counter.reps ? `Set done. ${counter.reps} reps` : 'Set done')
@@ -771,7 +803,7 @@ $('rSave').onclick = () => {
     if (partner) rest = 15
     const next = k >= 0 ? prefs.queue[k] : null
     prefs.queue = prefs.queue.filter(prog.left)
-    if (!next) { if (!best) toast('Session complete. Nice work.'); if (typeof syncHealth === 'function') syncHealth(true) }
+    if (!next) { prefs.cooldown = new Date().toDateString(); if (!best) toast('Session complete. Nice work.'); if (typeof syncHealth === 'function') syncHealth(true) }
     else {
       prefs.queue.unshift(...prefs.queue.splice(prefs.queue.indexOf(next), 1))
       if (next.name !== current.name) { setCurrent(lookup(next.name)); if (!best) toast((partner ? 'Superset: ' : 'Next: ') + next.name) }
@@ -888,7 +920,16 @@ $('queueSave').onclick = () => myPlan.saveRoutine(prefs.queue, 'My routine')
 function addToQueue(r) { prefs.queue.push({name: r.name, sets: 3, done: 0}); savePrefs(); renderQueue() }
 function renderQueue() {
   $('queueCard').hidden = !prefs.queue.length
-  $('queue').replaceChildren(...prefs.queue.map((q, i) => el('li', {className: current && q.name === current.name ? 'current' : ''},
+  // Warm-up moves until the first set is saved, stretches once the session is done.
+  const training = sets.some(s => Date.now() - Date.parse(s.timestamp) < 36e5)
+  const warm = prefs.queue.length && !training ? moveList('warm', prefs.queue.map(q => q.name)) : null
+  $('queueWarm').replaceChildren(...(warm ? [warm] : []))
+  const today = new Date().toDateString()
+  const cool = !prefs.queue.length && prefs.cooldown === today
+    ? moveList('cool', sets.filter(s => !s.warmup && new Date(s.timestamp).toDateString() === today).map(s => s.exercise), true) : null
+  $('coolCard').hidden = !cool
+  $('coolMoves').replaceChildren(...(cool ? [cool] : []))
+  $('queue').replaceChildren(...prefs.queue.map((q, i) => el('li', {className: current && q.name === current.name ? 'current' : ''}, howThumb(lookup(q.name) || q),
     el('div', {style: 'min-width:0'}, el('b', {textContent: q.name}), el('br'),
       el('span', {className: 'prog', textContent: `${q.done} of ${q.sets} sets${q.reps ? ` · ${q.reps} reps` : ''}${q.warmup ? ` · warm-up ${Math.min(q.warmDone || 0, q.warmup)}/${q.warmup}` : ''}${q.rest ? ` · rest ${q.rest} s` : ''}`}),
       ...(q.group ? [el('span', {className: 'tag tint', textContent: 'Superset'})] : []),
@@ -900,6 +941,7 @@ function renderQueue() {
         prefs.queue[i] = {...q, name: nr.name}; savePrefs(); if (wasCurrent) setCurrent(nr); renderQueue() }) }}),
       el('button', {className: 'ghost danger', textContent: 'Remove', 'aria-label': 'Remove ' + q.name, onclick: () => { prefs.queue.splice(i, 1); savePrefs(); renderQueue() }})))))
 }
+$('coolDone').onclick = () => { prefs.cooldown = null; savePrefs(); renderQueue() }
 $('queueClear').onclick = () => { prefs.queue = []; savePrefs(); renderQueue() }
 
 // ---------- log ----------
