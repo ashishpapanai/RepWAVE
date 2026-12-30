@@ -4,17 +4,17 @@ import WebKit
 
 /// Posts a workout through Strava's own website, in a web view the person signed in to (no API keys):
 /// 1. the .fit goes into the upload page, 2. title and sport are set and saved, 3. the activity's edit page
-/// gets the description and the picture, 4. the edit page is read again to check what Strava kept.
+/// gets the description, 4. the edit page is read again to check what Strava kept.
 /// If a page isn't what we expect it stops and shows Strava's page, so nothing is claimed that didn't happen.
 @MainActor
 final class StravaPoster: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    struct Post { var key: String, title: String, text: String, file: Data, photo: Data? }
+    struct Post { var key: String, title: String, text: String, file: Data }
     enum Phase: Equatable {
         case ready, working(String), signIn
         case byHand(String)              // Strava's page is shown to finish there
         case duplicate(String?)          // Strava already has this workout (its id, when it says)
         case limit                       // Strava takes no more uploads for now
-        case done(photo: Bool)
+        case done
     }
     private struct Stop: Error { let phase: Phase }
     /// The remembered activity is no longer on Strava (deleted there).
@@ -124,12 +124,6 @@ final class StravaPoster: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         guard filled == "ok" else {
             throw Stop(phase: .byHand("The workout is on Strava, but its description could not be filled in."))
         }
-        if let photo = post.photo, try await js(Self.mediaCount) == "0" {
-            phase = .working("Adding the picture…")
-            if try await js(Self.attach, ["selector": "[data-react-class=MediaUploader] input[type=file]", "b64": photo.base64EncodedString(), "name": "repwave.jpg", "type": "image/jpeg"]) == "ok" {
-                _ = try await js(Self.photoSettled)
-            }
-        }
         phase = .working("Saving on Strava…")
         guard try await js(Self.saveEdit) == "ok" else { throw Stop(phase: .byHand("Tap Save on Strava's page to finish.")) }
         var left = false
@@ -141,11 +135,10 @@ final class StravaPoster: NSObject, ObservableObject, WKNavigationDelegate, WKUI
 
         phase = .working("Checking…")
         let kept = try await js(Self.check, ["path": edit, "title": post.title, "text": post.text]) ?? ""
-        guard kept.hasPrefix("ok") else {
+        guard kept == "ok" else {
             throw Stop(phase: .byHand("Strava didn't keep the title or description. Check them on the page below."))
         }
-        let media = Int(kept.dropFirst(2)) ?? 0
-        phase = .done(photo: post.photo == nil || media > 0)
+        phase = .done
     }
 
     private func openEdit(_ path: String) async throws {
@@ -290,37 +283,20 @@ final class StravaPoster: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     const kept = await until(() => same(document.querySelector('input[name="activity[description]"]')?.value, text), 3000)
     return kept ? 'ok' : 'description'
     """
-    /// Photos already on the activity, from the edit page's own data.
-    private static let mediaCount = """
-    try { return String((JSON.parse(document.querySelector('[data-react-class=MediaUploader]').dataset.reactProps).media || []).length) } catch { return '' }
-    """
-    /// The picture is uploaded in the background: wait for its thumbnail, then for the network to go quiet.
-    private static let photoSettled = helpers + """
-    const box = document.querySelector('[data-react-class=MediaUploader]')
-    const thumb = await until(() => [...box.querySelectorAll('img, video, [style*="background-image"]')].length > 0, 40000)
-    let last = -1, quiet = 0
-    for (let t = 0; t < 40000 && quiet < 2000; t += 500) {
-      const n = performance.getEntriesByType('resource').length
-      quiet = n === last && !box.querySelector('[class*=progress i], [class*=spinner i], [class*=loading i]') ? quiet + 500 : 0
-      last = n
-      await wait(500)
-    }
-    return thumb ? 'ok' : 'missing'
-    """
     private static let saveEdit = helpers + """
     const save = await until(() => [...document.querySelectorAll('.btn-save-activity')].find(ready))
     if (!save) return 'missing'
     save.click()
     return 'ok'
     """
-    /// Reads the saved activity again without opening the page: "ok" + the number of photos, or "different".
+    /// Reads the saved activity again without opening the page: "ok" or "different".
     private static let check = helpers + """
     const html = await (await fetch(path, {credentials: 'same-origin'})).text()
     const doc = new DOMParser().parseFromString(html, 'text/html')
     const props = c => { try { return JSON.parse(doc.querySelector(`[data-react-class=${c}]`).dataset.reactProps) } catch { return null } }
     const has = v => typeof v === 'string' ? same(v, text) : !!v && typeof v === 'object' && Object.values(v).some(has)
     if (!same(doc.querySelector('#activity_name')?.getAttribute('value'), title) || !has(props('ActivityDescriptionEdit'))) return 'different'
-    return 'ok' + (props('MediaUploader')?.media || []).length
+    return 'ok'
     """
 
     // MARK: Web view
@@ -335,7 +311,7 @@ final class StravaPoster: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         arrived = webView.url
-        // Saved by hand on the upload page: carry on with the description and picture.
+        // Saved by hand on the upload page: carry on with the description.
         if case .byHand = phase, activity == nil, let id = Self.activityID(arrived?.path()) { setActivity(id); retry() }
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

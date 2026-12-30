@@ -43,7 +43,8 @@ for (const l of git('diff', ...range, '-U0', '--no-color', '--no-ext-diff', '--d
 }
 
 // Does it parse? Scripts injected into other pages are function bodies, not modules.
-const body = src => { try { compileFunction(src); return true } catch { return false } }
+// strava-pages.js holds several of them, each under a "//# name" line.
+const body = src => { try { for (const part of src.split(/^\/\/# .*$/m)) compileFunction(`return async () => {${part}\n}`); return true } catch { return false } }
 for (const f of files) {
   let r
   if (/\.m?js$/.test(f)) { const src = read(f); if (!body(src)) r = run(process.execPath, ['--input-type=module', '--check', '-'], src) }

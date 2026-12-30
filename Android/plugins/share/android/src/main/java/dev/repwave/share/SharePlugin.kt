@@ -43,14 +43,14 @@ class SharePlugin : Plugin() {
     override fun handleOnDestroy() { scope.cancel(); poster?.destroy(); poster = null }
 
     /**
-     * Posts one workout to Strava. Resolves with {phase: done | duplicate | limit | skipped | closed, activity, photo}.
+     * Posts one workout to Strava. Resolves with {phase: done | duplicate | limit | skipped | closed, activity}.
      * Sends "stravaStep" {text} on the way, and "stravaActivity" {key, id} as soon as the activity exists or is gone.
      */
     @PluginMethod
     fun post(call: PluginCall) {
         val key = call.getString("key"); val title = call.getString("title"); val file = call.getString("file")
         if (key == null || title == null || file == null) { call.reject("key, title and file are required"); return }
-        val p = StravaPoster.Post(key, title, call.getString("text") ?: "", file, call.getString("photo"), call.getBoolean("canSkip") ?: false)
+        val p = StravaPoster.Post(key, title, call.getString("text") ?: "", file, call.getBoolean("canSkip") ?: false)
         scope.launch {
             if (job?.isActive == true) { call.reject("Another workout is being posted"); return@launch }
             job = scope.launch {
@@ -61,10 +61,10 @@ class SharePlugin : Plugin() {
                     val s = poster ?: StravaPoster(activity,
                         onStep = { notifyListeners("stravaStep", JSObject().put("text", it)) },
                         onActivity = { k, id -> notifyListeners("stravaActivity", JSObject().put("key", k).put("id", id)) },
-                        fileFor = { photo -> runCatching { handOver(photo) }.getOrNull() },
+                        file = { runCatching { handOver() }.getOrNull() },
                     ).also { poster = it }
                     val r = s.deliver(p, call.getString("activity"))
-                    call.resolve(JSObject().put("phase", r.phase).put("activity", r.activity).put("photo", r.photo))
+                    call.resolve(JSObject().put("phase", r.phase).put("activity", r.activity))
                 } catch (e: CancellationException) {
                     call.resolve(JSObject().put("phase", "closed"))
                     throw e
@@ -136,9 +136,7 @@ class SharePlugin : Plugin() {
         }
     }
 
-    private fun handOver(photo: Boolean): Uri? = post?.let { p ->
-        if (photo) p.photo?.let { shared("repwave.jpg", it) } else shared("repwave.fit", p.file)
-    }
+    private fun handOver(): Uri? = post?.let { shared("repwave.fit", it.file) }
     /** A file other apps can read once it is shared with them (Capacitor's own FileProvider covers the cache folder). */
     private fun shared(name: String, base64: String): Uri {
         val folder = File(context.cacheDir, "shared").apply { mkdirs() }

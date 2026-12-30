@@ -34,7 +34,7 @@ import org.json.JSONObject
  * Posts a workout through Strava's own website, in a web view the person signed in to (no API keys).
  * Same steps as the iPhone app (Apple/Phone/StravaPoster.swift), which also holds the page scripts:
  * 1. the .fit goes into the upload page, 2. title and sport are set and saved, 3. the activity's edit page
- * gets the description and the picture, 4. the edit page is read again to check what Strava kept.
+ * gets the description, 4. the edit page is read again to check what Strava kept.
  * The web view stays behind the app and only comes forward for signing in or finishing by hand.
  * Everything here runs on the main thread.
  */
@@ -42,11 +42,11 @@ class StravaPoster(
     private val activity: Activity,
     private val onStep: (String) -> Unit,
     private val onActivity: (key: String, id: String?) -> Unit,
-    /** The post's own file or picture, for Strava's file button when finishing by hand. */
-    private val fileFor: (photo: Boolean) -> Uri?,
+    /** The post's own file, for Strava's file button when finishing by hand. */
+    private val file: () -> Uri?,
 ) {
-    class Post(val key: String, val title: String, val text: String, val file: String, val photo: String?, val canSkip: Boolean)
-    class Result(val phase: String, val activity: String?, val photo: Boolean = false)
+    class Post(val key: String, val title: String, val text: String, val file: String, val canSkip: Boolean)
+    class Result(val phase: String, val activity: String?)
 
     private class ByHand(message: String) : Exception(message)
     private class Duplicate(val id: String?) : Exception()
@@ -150,7 +150,7 @@ class StravaPoster(
             var picked: Choice? = null
             while (picked == null) {
                 picked = withTimeoutOrNull(500) { wait.await() }
-                // Saved by hand on the upload page: carry on with the description and picture.
+                // Saved by hand on the upload page: carry on with the description.
                 if (picked == null && id == null) activityId(here())?.let { keep(post, it); picked = Choice.CONTINUE }
             }
             hide()
@@ -207,19 +207,14 @@ class StravaPoster(
         val filled = js("fillEdit", "title" to post.title, "text" to post.text)
         if (filled == "missing" && pageMissing()) throw Gone()
         if (filled != "ok") throw ByHand("The workout is on Strava, but its description could not be filled in.")
-        if (post.photo != null && js("mediaCount") == "0") {
-            step("Adding the picture…")
-            if (js("attach", "selector" to "[data-react-class=MediaUploader] input[type=file]", "b64" to post.photo, "name" to "repwave.jpg", "type" to "image/jpeg") == "ok")
-                js("photoSettled")
-        }
         step("Saving on Strava…")
         if (js("saveEdit") == "missing") throw ByHand("Tap Save on Strava's page to finish.")
         poll(30) { here()?.takeIf { !it.endsWith("/edit") } } ?: throw ByHand("Strava didn't confirm the save. Tap Save on the page below.")
 
         step("Checking…")
-        val kept = js("check", "path" to edit, "title" to post.title, "text" to post.text) ?: ""
-        if (!kept.startsWith("ok")) throw ByHand("Strava didn't keep the title or description. Check them on the page below.")
-        return Result("done", id, post.photo == null || (kept.drop(2).toIntOrNull() ?: 0) > 0)
+        val kept = js("check", "path" to edit, "title" to post.title, "text" to post.text)
+        if (kept != "ok") throw ByHand("Strava didn't keep the title or description. Check them on the page below.")
+        return Result("done", id)
     }
 
     // MARK: Pages
@@ -343,7 +338,8 @@ class StravaPoster(
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView, done: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                done.onReceiveValue(fileFor(view.url?.contains("/upload") != true)?.let { arrayOf(it) })
+                // Strava's own picture button on the edit page gets nothing: only the upload page wants the workout.
+                done.onReceiveValue(if (view.url?.contains("/upload") == true) file()?.let { arrayOf(it) } else null)
                 return true
             }
         }

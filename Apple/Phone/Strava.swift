@@ -7,15 +7,14 @@ import HealthKit
 /// it is only shown for signing in or if something has to be finished by hand.
 struct StravaSheet: View {
     let w: WorkoutSession
-    let image: UIImage?
     @StateObject private var poster: StravaPoster
     @State private var title: String
     @State private var calories: WorkoutCalories?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
-    init(w: WorkoutSession, image: UIImage?) {
-        self.w = w; self.image = image
+    init(w: WorkoutSession) {
+        self.w = w
         _title = State(initialValue: w.stravaTitle)
         _poster = StateObject(wrappedValue: StravaPoster(activity: StravaLog.posted(w.stravaKey)) { StravaLog.save($0, $1) })
     }
@@ -63,11 +62,11 @@ struct StravaSheet: View {
                 Text(step).font(.headline)
                 Text("Keep this screen open.").font(.footnote).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .done(let photo):
+        case .done:
             ContentUnavailableView {
                 Label("On Strava", systemImage: "checkmark.circle.fill")
             } description: {
-                Text(photo ? title : "The workout is posted, but Strava didn't keep the picture. You can add it from Photos in the Strava app.")
+                Text(title)
             } actions: {
                 if let url = poster.activityURL { Button("View on Strava") { openURL(url) }.buttonStyle(.borderedProminent) }
             }
@@ -79,7 +78,7 @@ struct StravaSheet: View {
             ContentUnavailableView {
                 Label("Already on Strava", systemImage: "doc.on.doc")
             } description: {
-                Text("Strava has an activity at this time." + (id == nil ? "" : " You can replace its title, sport and description with this workout, and add the picture if it has none. To fill in Strava's exercise log too, delete it on Strava and post again."))
+                Text("Strava has an activity at this time." + (id == nil ? "" : " You can replace its title, sport and description with this workout. To fill in Strava's exercise log too, delete it on Strava and post again."))
             } actions: {
                 if let id {
                     Button("Update that activity") { poster.update(id) }.buttonStyle(.borderedProminent)
@@ -91,9 +90,6 @@ struct StravaSheet: View {
             Form {
                 Section("Title") { TextField("Title", text: $title, axis: .vertical) }
                 Section("Description") { Text(description).font(.callout) }
-                if let image {
-                    Section("Picture") { Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 10)).frame(maxWidth: .infinity) }
-                }
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 6) {
@@ -103,7 +99,7 @@ struct StravaSheet: View {
                     if poster.activity == nil {
                         Text("Uses your default Strava privacy setting.").font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("Updating changes the title, description and picture. To fill in Strava's exercise log, delete the activity on Strava, then post again.").font(.caption).foregroundStyle(.secondary)
+                        Text("Updating changes the title and description. To fill in Strava's exercise log, delete the activity on Strava, then post again.").font(.caption).foregroundStyle(.secondary)
                         Button("I deleted it, post as new") { StravaLog.save(w.stravaKey, nil); poster.forget() }.font(.caption)
                     }
                 }.padding().background(.bar)
@@ -114,7 +110,7 @@ struct StravaSheet: View {
     private var description: String { w.stravaText(calories: calories) }
 
     private func send() {
-        var post = w.stravaPost(calories: calories, image: image)
+        var post = w.stravaPost(calories: calories)
         post.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         poster.start(post)
     }
@@ -126,7 +122,7 @@ enum StravaLog {
     static let limitNote = "Strava only takes a certain number of uploads a day. Try again in about 24 hours; trying sooner may use up more of them."
     static func posted(_ key: String) -> String? { d.string(forKey: "strava." + key) }
     static func save(_ key: String, _ id: String?) { d.set(id, forKey: "strava." + key); d.set(false, forKey: "stravaDone." + key) }
-    /// Title, text and picture are on Strava too, not only the file.
+    /// Title and text are on Strava too, not only the file.
     static func finished(_ key: String) -> Bool { d.bool(forKey: "stravaDone." + key) }
     static func finish(_ key: String) { d.set(true, forKey: "stravaDone." + key) }
     /// Strava already had something at that time (another app's copy): left alone by "Post all".
@@ -138,8 +134,8 @@ extension WorkoutSession {
     /// In UTC, so it can be a day off, but workouts already posted are remembered by it: don't change it.
     var stravaKey: String { day.formatted(.iso8601.year().month().day()) }
     var waitsForStrava: Bool { !StravaLog.finished(stravaKey) && !StravaLog.skipped(stravaKey) }
-    func stravaPost(calories: WorkoutCalories?, image: UIImage?) -> StravaPoster.Post {
-        .init(key: stravaKey, title: stravaTitle, text: stravaText(calories: calories), file: fit(calories: calories), photo: image?.jpegData(compressionQuality: 0.85))
+    func stravaPost(calories: WorkoutCalories?) -> StravaPoster.Post {
+        .init(key: stravaKey, title: stravaTitle, text: stravaText(calories: calories), file: fit(calories: calories))
     }
 }
 
@@ -152,7 +148,6 @@ struct StravaAllSheet: View {
     @State private var next = 0
     @State private var posted = 0
     @State private var existing = 0
-    @State private var noPhoto = 0
     @State private var finished = false
     @State private var limited = false
     @Environment(\.dismiss) private var dismiss
@@ -199,8 +194,7 @@ struct StravaAllSheet: View {
                 Label("\(posted) on Strava", systemImage: limited ? "hourglass" : "checkmark.circle.fill")
             } description: {
                 Text([limited ? "\(StravaLog.limitNote)\n\(queue.count - next) left: use Post all again then." : nil,
-                      existing > 0 ? "\(existing) skipped: Strava already had an activity at that time." : nil,
-                      noPhoto > 0 ? "\(noPhoto) posted without the picture: Strava didn't keep it." : nil].compactMap { $0 }.joined(separator: "\n"))
+                      existing > 0 ? "\(existing) skipped: Strava already had an activity at that time." : nil].compactMap { $0 }.joined(separator: "\n"))
             }
         } else if !queue.isEmpty {
             VStack(spacing: 14) {
@@ -241,10 +235,10 @@ struct StravaAllSheet: View {
     private func work() async {
         while queue.indices.contains(next), !Task.isCancelled {
             let w = queue[next], calories = await WorkoutCalories.of(w)
-            let result = await poster.deliver(w.stravaPost(calories: calories, image: w.card(height: 506)), activity: StravaLog.posted(w.stravaKey))
+            let result = await poster.deliver(w.stravaPost(calories: calories), activity: StravaLog.posted(w.stravaKey))
             guard !Task.isCancelled else { return }
             switch result {
-            case .done(let photo): StravaLog.finish(w.stravaKey); posted += 1; if !photo { noPhoto += 1 }
+            case .done: StravaLog.finish(w.stravaKey); posted += 1
             case .limit: limited = true
             case .duplicate: existing += 1; StravaLog.skip(w.stravaKey)
             default: return   // needs a hand: Try again and Skip carry on from here

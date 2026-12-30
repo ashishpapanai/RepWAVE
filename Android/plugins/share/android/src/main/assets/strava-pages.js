@@ -90,28 +90,6 @@ set(name, title)
 set(about, text)
 const kept = await until(() => same(document.querySelector('input[name="activity[description]"]')?.value, text), 3000)
 return kept ? 'ok' : 'description'
-//# mediaCount
-try { return String((JSON.parse(document.querySelector('[data-react-class=MediaUploader]').dataset.reactProps).media || []).length) } catch { return '' }
-//# photoSettled
-while (document.readyState === 'loading') await new Promise(r => setTimeout(r, 50))
-const wait = ms => new Promise(r => setTimeout(r, ms))
-const until = async (f, ms = 15000) => { for (let t = 0; t < ms; t += 100) { const v = f(); if (v) return v; await wait(100) } return null }
-const shown = e => !!e && e.getClientRects().length > 0
-// The browser's own setter: Strava's text boxes ignore a plain `e.value = v` made from the page's side (Android).
-const set = (e, v) => { e.focus(); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, v); e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); e.blur() }
-// Strava greys out Save & View with a class, not the attribute, and ignores clicks until the file is processed.
-const ready = b => shown(b) && !b.disabled && !b.classList.contains('disabled')
-const same = (a, b) => (a || '').replace(/\s+/g, ' ').trim() === (b || '').replace(/\s+/g, ' ').trim()
-const box = document.querySelector('[data-react-class=MediaUploader]')
-const thumb = await until(() => [...box.querySelectorAll('img, video, [style*="background-image"]')].length > 0, 40000)
-let last = -1, quiet = 0
-for (let t = 0; t < 40000 && quiet < 2000; t += 500) {
-  const n = performance.getEntriesByType('resource').length
-  quiet = n === last && !box.querySelector('[class*=progress i], [class*=spinner i], [class*=loading i]') ? quiet + 500 : 0
-  last = n
-  await wait(500)
-}
-return thumb ? 'ok' : 'missing'
 //# saveEdit
 while (document.readyState === 'loading') await new Promise(r => setTimeout(r, 50))
 const wait = ms => new Promise(r => setTimeout(r, ms))
@@ -141,4 +119,4 @@ const doc = new DOMParser().parseFromString(html, 'text/html')
 const props = c => { try { return JSON.parse(doc.querySelector(`[data-react-class=${c}]`).dataset.reactProps) } catch { return null } }
 const has = v => typeof v === 'string' ? same(v, text) : !!v && typeof v === 'object' && Object.values(v).some(has)
 if (!same(doc.querySelector('#activity_name')?.getAttribute('value'), title) || !has(props('ActivityDescriptionEdit'))) return 'different'
-return 'ok' + (props('MediaUploader')?.media || []).length
+return 'ok'

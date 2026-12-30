@@ -44,7 +44,7 @@ export function postLog(store, key = 'repwave.posts') {
   return {
     posted: day => read()[day]?.id || null,
     save: (day, id) => change(day, {id: id || null, done: false}),
-    /** Title, text and picture are on Strava too, not only the file. */
+    /** Title and text are on Strava too, not only the file. */
     finish: day => change(day, {done: true}),
     /** Strava already had something at that time (another app's copy): left alone by "Post all". */
     skip: day => change(day, {skip: true}),
